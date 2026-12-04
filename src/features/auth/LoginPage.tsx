@@ -72,7 +72,7 @@ export function LoginPage({ onLoginSuccess }: { onLoginSuccess?: () => void }) {
           <div className="flex flex-col items-center justify-center mb-8">
             <div className="p-3 rounded-lg bg-card/50 transition-transform hover:scale-105 duration-200">
               <img
-                src="/logo.png"
+                src="/logo.jpg"
                 alt="RRRM Logo"
                 className="h-16 w-auto max-w-[180px] object-contain"
               />

@@ -12,7 +12,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
       <div className="min-h-screen w-full flex flex-col items-center justify-center bg-background text-foreground space-y-4">
         <div className="p-3 rounded-lg bg-card/50">
           <img
-            src="/logo.png"
+            src="/logo.jpg"
             alt="RRRM Logo"
             className="h-12 w-auto max-w-[160px] object-contain animate-pulse"
           />

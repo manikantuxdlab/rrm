@@ -104,7 +104,7 @@ export function AppSidebar({
             >
               <div className="flex items-center group-data-[collapsible=icon]:justify-center">
                 <img
-                  src="/logo.png"
+                  src="/logo.jpg"
                   alt={siteConfig.name}
                   className="h-7 w-auto object-contain shrink-0"
                 />
