@@ -11,6 +11,21 @@ import {
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { TOOLBOX_TRADES_LIST } from "@/data/safetyMockData"
 import type { ClientCompany, ToolboxTalkSection, ToolboxTopic } from "@/types"
 import {
@@ -21,10 +36,12 @@ import {
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
   Download,
   FileCode,
   FileSpreadsheet,
   FileText,
+  Globe,
   Loader2,
   UploadCloud,
 } from "lucide-react"
@@ -430,20 +447,26 @@ export function ToolboxImportModal({
     }
   }
 
+  const companySummaryLabel = React.useMemo(() => {
+    if (defaultCompanies.length === 0) return "Global (All Companies)"
+    if (defaultCompanies.length === 1) return defaultCompanies[0]
+    return `${defaultCompanies.length} companies selected`
+  }, [defaultCompanies])
+
   return (
     <Dialog open={open} onOpenChange={handleModalOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-2xl md:max-w-3xl max-h-[90vh] overflow-y-auto p-6">
+        <DialogHeader className="pr-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-primary/10 text-primary">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-primary/10 text-primary shrink-0">
                 <UploadCloud className="size-5" />
               </div>
               <div>
-                <DialogTitle className="text-base font-bold">
+                <DialogTitle className="text-lg font-bold tracking-tight">
                   Bulk Import Toolbox Talks Library
                 </DialogTitle>
-                <DialogDescription className="text-xs">
+                <DialogDescription className="text-xs mt-0.5">
                   Upload Excel (.xlsx/.xls), CSV, JSON, or paste structured talks across all 21 trades.
                 </DialogDescription>
               </div>
@@ -454,7 +477,7 @@ export function ToolboxImportModal({
               variant="outline"
               size="sm"
               onClick={handleDownloadTemplate}
-              className="text-xs gap-1.5 rounded-xl shrink-0 cursor-pointer"
+              className="h-8.5 px-3 text-xs gap-1.5 rounded-lg shrink-0 cursor-pointer border-border shadow-2xs self-start sm:self-center"
             >
               <Download className="size-3.5 text-primary" />
               Download Template (.xlsx)
@@ -462,63 +485,87 @@ export function ToolboxImportModal({
           </div>
         </DialogHeader>
 
-        <div className="space-y-4 pt-2 text-xs">
-          {/* Default Trade & Company Assignment for rows without explicit values */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-muted/30 border border-border/60">
+        <div className="space-y-4 pt-1 text-xs">
+          {/* Default Trade & Company Assignment */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-muted/30 border border-border/70">
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold">Default Trade (if omitted in file)</Label>
-              <select
-                value={defaultTrade}
-                onChange={(e) => setDefaultTrade(e.target.value)}
-                className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs font-medium"
-              >
-                {TOOLBOX_TRADES_LIST.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+              <Label className="text-xs font-semibold text-foreground">
+                Default Trade <span className="text-muted-foreground font-normal">(if omitted in file)</span>
+              </Label>
+              <Select value={defaultTrade} onValueChange={setDefaultTrade}>
+                <SelectTrigger className="h-9.5 w-full rounded-lg border-border bg-background text-xs font-medium">
+                  <SelectValue placeholder="Select default trade" />
+                </SelectTrigger>
+                <SelectContent className="text-xs max-h-64">
+                  {TOOLBOX_TRADES_LIST.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {t}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold">
-                Default Company Assignment ({defaultCompanies.length === 0 ? "Global / All" : `${defaultCompanies.length} selected`})
+              <Label className="text-xs font-semibold text-foreground">
+                Default Company Assignment
               </Label>
-              <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto p-1.5 rounded-lg border border-input bg-background">
-                {companies.length === 0 ? (
-                  <span className="text-[11px] text-muted-foreground px-1">All Companies (Global)</span>
-                ) : (
-                  companies.map((c) => {
-                    const selected = defaultCompanies.includes(c.name)
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => toggleDefaultCompany(c.name)}
-                        className={`px-2 py-0.5 rounded-md text-[10.5px] font-medium border transition-colors cursor-pointer ${
-                          selected
-                            ? "bg-primary text-primary-foreground border-primary"
-                            : "bg-muted/40 text-muted-foreground border-border hover:text-foreground"
-                        }`}
-                      >
-                        {c.name}
-                      </button>
-                    )
-                  })
-                )}
-              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9.5 w-full justify-between rounded-lg border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-muted/30 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      {defaultCompanies.length === 0 && (
+                        <Globe className="size-3.5 text-primary shrink-0" />
+                      )}
+                      <span className="truncate">{companySummaryLabel}</span>
+                    </span>
+                    <ChevronDown className="size-3.5 text-muted-foreground shrink-0 ml-2" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="max-h-64 overflow-y-auto">
+                  <DropdownMenuItem
+                    onSelect={(e) => {
+                      e.preventDefault()
+                      setDefaultCompanies([])
+                    }}
+                    className="text-xs font-semibold cursor-pointer gap-2"
+                  >
+                    <Globe className="size-3.5 text-primary" />
+                    <span>Global (All Companies)</span>
+                    {defaultCompanies.length === 0 && (
+                      <CheckCircle2 className="size-3.5 text-primary ml-auto" />
+                    )}
+                  </DropdownMenuItem>
+                  {companies.length > 0 && <DropdownMenuSeparator />}
+                  {companies.map((c) => (
+                    <DropdownMenuCheckboxItem
+                      key={c.id}
+                      checked={defaultCompanies.includes(c.name)}
+                      onCheckedChange={() => toggleDefaultCompany(c.name)}
+                      onSelect={(e) => e.preventDefault()}
+                      className="text-xs cursor-pointer"
+                    >
+                      <span className="truncate">{c.name}</span>
+                    </DropdownMenuCheckboxItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
 
           {/* Source Tabs */}
-          <div className="flex items-center gap-2 border-b border-border/60 pb-2">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/60 border border-border/60">
             <button
               type="button"
               onClick={() => setActiveTab("file")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
                 activeTab === "file"
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               <FileSpreadsheet className="size-3.5" />
@@ -527,10 +574,10 @@ export function ToolboxImportModal({
             <button
               type="button"
               onClick={() => setActiveTab("paste")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer ${
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
                 activeTab === "paste"
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-muted"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               <FileText className="size-3.5" />
@@ -541,7 +588,7 @@ export function ToolboxImportModal({
           {activeTab === "file" ? (
             <div
               onClick={() => fileInputRef.current?.click()}
-              className="border-2 border-dashed border-border/80 hover:border-primary/60 rounded-xl p-6 text-center cursor-pointer transition-all bg-muted/20 hover:bg-primary/5"
+              className="border-2 border-dashed border-border/80 hover:border-primary/60 rounded-2xl p-7 text-center cursor-pointer transition-all bg-muted/15 hover:bg-primary/5"
             >
               <input
                 ref={fileInputRef}
@@ -550,21 +597,42 @@ export function ToolboxImportModal({
                 onChange={handleFileChange}
                 className="hidden"
               />
-              <div className="flex justify-center gap-2 mb-2 text-muted-foreground">
-                <FileSpreadsheet className="size-6 text-emerald-600" />
-                <FileCode className="size-6 text-amber-600" />
-                <FileText className="size-6 text-blue-600" />
+              <div className="flex flex-col items-center justify-center gap-2.5">
+                <div className="p-3 rounded-full bg-primary/10 text-primary">
+                  <UploadCloud className="size-7" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    {isProcessing
+                      ? "Parsing toolbox library..."
+                      : fileName
+                        ? `Selected: ${fileName}`
+                        : "Click to browse or drop toolbox library file"}
+                  </p>
+                  <p className="text-[11.5px] text-muted-foreground mt-1">
+                    Columns: <code className="bg-muted px-1 py-0.5 rounded">Trade</code>,{" "}
+                    <code className="bg-muted px-1 py-0.5 rounded">TopicNumber</code>,{" "}
+                    <code className="bg-muted px-1 py-0.5 rounded">TitleEN</code>,{" "}
+                    <code className="bg-muted px-1 py-0.5 rounded">OSHAStandard</code>,{" "}
+                    <code className="bg-muted px-1 py-0.5 rounded">AssignedCompanies</code>,{" "}
+                    <code className="bg-muted px-1 py-0.5 rounded">Content</code>
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <Badge variant="outline" className="text-[10px] gap-1 bg-background">
+                    <FileSpreadsheet className="size-3 text-emerald-600" /> Excel .xlsx
+                  </Badge>
+                  <Badge variant="outline" className="text-[10px] gap-1 bg-background">
+                    <FileText className="size-3 text-blue-600" /> CSV
+                  </Badge>
+                  <Badge variant="outline" className="text-[10px] gap-1 bg-background">
+                    <FileCode className="size-3 text-purple-600" /> JSON
+                  </Badge>
+                  <Badge variant="outline" className="text-[10px] gap-1 bg-background">
+                    <FileText className="size-3 text-amber-600" /> Text
+                  </Badge>
+                </div>
               </div>
-              <p className="text-sm font-semibold text-foreground">
-                {isProcessing
-                  ? "Parsing toolbox library..."
-                  : fileName
-                    ? `Selected: ${fileName}`
-                    : "Click to upload Excel, CSV, JSON, or TXT"}
-              </p>
-              <p className="text-[11px] text-muted-foreground mt-1">
-                Expected columns: <code>Trade</code>, <code>TopicNumber</code>, <code>TitleEN</code>, <code>OSHAStandard</code>, <code>AssignedCompanies</code>, <code>Content</code>
-              </p>
             </div>
           ) : (
             <div className="space-y-2">
