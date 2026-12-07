@@ -53,6 +53,11 @@ export interface Worker {
   }[]
 }
 
+export interface ToolboxTalkSection {
+  heading: string
+  bullets: string[]
+}
+
 export interface ToolboxTopic {
   id: string
   number: number
@@ -66,6 +71,8 @@ export interface ToolboxTopic {
   discussionPoints: string[]
   oshaStandard: string
   recommendedActionItems: string[]
+  sections?: ToolboxTalkSection[]
+  assignedCompanies?: string[]
 }
 
 export interface ChecklistItem {
@@ -219,6 +226,7 @@ export interface AppUser {
   assignedJobsiteIds: string[]
   assignedJobsiteNames: string[]
   languagePreference: Language
+  toolboxPreferredDay?: string | null
   status: "active" | "deactivated" | "invited"
   lastActive: string
   submissionsCount: number

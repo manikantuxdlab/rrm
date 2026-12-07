@@ -17,6 +17,7 @@ export interface DBUserProfile {
   status: UserStatus
   language_preference?: LanguagePreference | null
   assigned_jobsites?: string[] | null
+  toolbox_preferred_day?: string | null
   avatar_url?: string | null
   last_login_at?: string | null
   created_at: string
@@ -37,6 +38,7 @@ export interface UserRecord {
   status: UserStatus
   languagePreference: LanguagePreference
   assignedJobsites: string[]
+  toolboxPreferredDay?: string | null
   avatarUrl?: string
   lastLoginAt?: string
   createdAt: string
@@ -54,6 +56,7 @@ export interface CreateUserInput {
   status?: UserStatus
   languagePreference?: LanguagePreference
   assignedJobsites?: string[]
+  toolboxPreferredDay?: string | null
 }
 
 export interface UpdateUserInput {
@@ -65,6 +68,7 @@ export interface UpdateUserInput {
   status?: UserStatus
   languagePreference?: LanguagePreference
   assignedJobsites?: string[]
+  toolboxPreferredDay?: string | null
   avatarUrl?: string
 }
 

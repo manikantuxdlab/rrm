@@ -173,6 +173,7 @@ export function UserAccountsView() {
 
   const [editRole, setEditRole] = React.useState<AppUser["role"]>("foreman")
   const [editLanguage, setEditLanguage] = React.useState<"en" | "es">("en")
+  const [editToolboxDay, setEditToolboxDay] = React.useState<string>("default")
   const [editJobsiteId, setEditJobsiteId] = React.useState("")
   const [editStatus, setEditStatus] = React.useState<"active" | "deactivated">("active")
 
@@ -243,6 +244,7 @@ export function UserAccountsView() {
             assignedJobsiteIds: u.assignedJobsites || [],
             assignedJobsiteNames: jobs.length > 0 ? jobs : [u.role === "boss" ? "—" : "Assigned Project"],
             languagePreference: (u.languagePreference as LanguagePreference) || "en",
+            toolboxPreferredDay: u.toolboxPreferredDay || null,
             status: u.status === "inactive" ? "deactivated" : (u.status as AppUser["status"]),
             lastActive: u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleTimeString() : "Active Now",
             submissionsCount: u.submissionsCount || 0,
@@ -334,6 +336,7 @@ export function UserAccountsView() {
     setEditPhone(u.phone)
     setEditRole(u.role)
     setEditLanguage(u.languagePreference)
+    setEditToolboxDay(u.toolboxPreferredDay || "default")
     setEditJobsiteId(u.assignedJobsiteIds[0] || jobsites[0]?.id || "")
     setEditStatus(u.status === "deactivated" ? "deactivated" : "active")
     setIsEditCustomJobsite(false)
@@ -379,6 +382,7 @@ export function UserAccountsView() {
       // })
               languagePreference: editLanguage,
         assignedJobsites: finalJobsiteId ? [finalJobsiteId] : [],
+        toolboxPreferredDay: editToolboxDay === "default" ? null : editToolboxDay,
       })
 
       if (error) {
@@ -404,12 +408,8 @@ export function UserAccountsView() {
                   ? "Active Now"
                   : u.lastActive,
               languagePreference: editLanguage,
-          //     assignedJobsiteIds: [finalJobsiteId],
-          //     assignedJobsiteNames: [finalJobsiteName],
-          //   }
-          // }
-          // return u
-                        assignedJobsiteIds: finalJobsiteId ? [finalJobsiteId] : [],
+              toolboxPreferredDay: editToolboxDay === "default" ? null : editToolboxDay,
+              assignedJobsiteIds: finalJobsiteId ? [finalJobsiteId] : [],
               assignedJobsiteNames: finalJobsiteName ? [finalJobsiteName] : ["—"],
             }
           }
@@ -1332,6 +1332,20 @@ export function UserAccountsView() {
                         {viewingUser.languagePreference.toUpperCase()}
                       </Badge>
                     </div>
+
+                    <div className="p-3.5 rounded-xl border border-border/70 bg-muted/25 flex items-center justify-between sm:col-span-2">
+                      <div>
+                        <div className="text-[11px] text-muted-foreground font-medium">Today&apos;s Tasks Toolbox Talk Day</div>
+                        <div className="font-semibold text-foreground text-xs mt-1">
+                          {viewingUser.toolboxPreferredDay
+                            ? `Every ${viewingUser.toolboxPreferredDay}`
+                            : "Global Default (Settings Fallback)"}
+                        </div>
+                      </div>
+                      <Badge variant="outline" className="text-[10px] px-2 py-0.5">
+                        {viewingUser.toolboxPreferredDay || "Default"}
+                      </Badge>
+                    </div>
                   </div>
                 </div>
 
@@ -1651,6 +1665,27 @@ export function UserAccountsView() {
                     </Select>
                   </div>
                 </div>
+
+                <div className="space-y-1.5">
+                  <label className="font-semibold text-foreground text-xs">
+                    Today&apos;s Tasks Toolbox Talk Day
+                  </label>
+                  <Select value={editToolboxDay} onValueChange={setEditToolboxDay}>
+                    <SelectTrigger className="h-10 w-full text-xs bg-background rounded-lg border-border">
+                      <SelectValue placeholder="Select preferred day" />
+                    </SelectTrigger>
+                    <SelectContent className="text-xs">
+                      <SelectItem value="default">Use Global Default (Settings Fallback)</SelectItem>
+                      <SelectItem value="Monday">Monday</SelectItem>
+                      <SelectItem value="Tuesday">Tuesday</SelectItem>
+                      <SelectItem value="Wednesday">Wednesday</SelectItem>
+                      <SelectItem value="Thursday">Thursday</SelectItem>
+                      <SelectItem value="Friday">Friday</SelectItem>
+                      <SelectItem value="Saturday">Saturday</SelectItem>
+                      <SelectItem value="Sunday">Sunday</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             </div>
 
@@ -1910,6 +1945,27 @@ export function UserAccountsView() {
                       </SelectContent>
                     </Select>
                   </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="font-semibold text-foreground text-xs">
+                    Today&apos;s Tasks Toolbox Talk Day
+                  </label>
+                  <Select value={editToolboxDay} onValueChange={setEditToolboxDay}>
+                    <SelectTrigger className="h-10 w-full text-xs bg-background rounded-lg border-border">
+                      <SelectValue placeholder="Select preferred day" />
+                    </SelectTrigger>
+                    <SelectContent className="text-xs">
+                      <SelectItem value="default">Use Global Default (Settings Fallback)</SelectItem>
+                      <SelectItem value="Monday">Monday</SelectItem>
+                      <SelectItem value="Tuesday">Tuesday</SelectItem>
+                      <SelectItem value="Wednesday">Wednesday</SelectItem>
+                      <SelectItem value="Thursday">Thursday</SelectItem>
+                      <SelectItem value="Friday">Friday</SelectItem>
+                      <SelectItem value="Saturday">Saturday</SelectItem>
+                      <SelectItem value="Sunday">Sunday</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
             </div>

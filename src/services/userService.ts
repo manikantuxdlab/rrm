@@ -27,6 +27,7 @@ export function mapDBProfileToUserRecord(row: DBUserProfile): UserRecord {
     status: (row.status === "inactive" || (row.status as string) === "deactivated") ? "inactive" : (row.status || "active"),
     languagePreference: (row.language_preference as LanguagePreference) || "en",
     assignedJobsites: assigned,
+    toolboxPreferredDay: row.toolbox_preferred_day || null,
     avatarUrl: row.avatar_url || undefined,
     lastLoginAt: row.last_login_at || undefined,
     createdAt: row.created_at || new Date().toISOString(),
@@ -160,6 +161,7 @@ export const userService = {
         status: input.status || "active",
         language_preference: input.languagePreference || "en",
         assigned_jobsites: input.assignedJobsites || [],
+        toolbox_preferred_day: input.toolboxPreferredDay ?? null,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       }
@@ -247,6 +249,9 @@ export const userService = {
     if (updates.status !== undefined) payload.status = updates.status
     if (updates.languagePreference !== undefined) payload.language_preference = updates.languagePreference
     if (updates.assignedJobsites !== undefined) payload.assigned_jobsites = updates.assignedJobsites
+    if (updates.toolboxPreferredDay !== undefined) {
+      payload.toolbox_preferred_day = updates.toolboxPreferredDay || null
+    }
     if (updates.avatarUrl !== undefined) payload.avatar_url = updates.avatarUrl
 
     try {

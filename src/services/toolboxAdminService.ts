@@ -1,9 +1,47 @@
 import { supabase, isSupabaseConfigured } from "@/lib/supabase"
-import type { ToolboxTopic, SubmissionRecord } from "@/types"
+import type { ToolboxTopic, ToolboxTalkSection, SubmissionRecord } from "@/types"
+
+const mapTopicRow = (row: Record<string, unknown>): ToolboxTopic => ({
+  id: String(row.id || ""),
+  number: Number(row.number ?? 1),
+  titleEn: String(row.title_en || ""),
+  titleEs: String(row.title_es || ""),
+  trade: String(row.trade || "General Contractor"),
+  oshaStandard: String(row.osha_standard || ""),
+  durationMinutes: Number(row.duration_minutes || 15),
+  keyHazards: Array.isArray(row.key_hazards) ? (row.key_hazards as string[]) : [],
+  discussionPoints: Array.isArray(row.discussion_points) ? (row.discussion_points as string[]) : [],
+  recommendedActionItems: Array.isArray(row.recommended_action_items)
+    ? (row.recommended_action_items as string[])
+    : [],
+  sections: Array.isArray(row.sections) ? (row.sections as ToolboxTalkSection[]) : [],
+  assignedCompanies: Array.isArray(row.assigned_companies) ? (row.assigned_companies as string[]) : [],
+  lastCovered: row.last_covered ? String(row.last_covered) : undefined,
+  status:
+    String(row.status || "").toLowerCase() === "inactive" || row.status === "no"
+      ? "inactive"
+      : "active",
+})
+
+const toTopicRow = (topic: Omit<ToolboxTopic, "id">, id: string) => ({
+  id,
+  number: topic.number,
+  status: topic.status || "active",
+  title_en: topic.titleEn,
+  title_es: topic.titleEs || topic.titleEn,
+  trade: topic.trade || "General Contractor",
+  osha_standard: topic.oshaStandard || "",
+  duration_minutes: topic.durationMinutes || 15,
+  key_hazards: topic.keyHazards || [],
+  discussion_points: topic.discussionPoints || [],
+  recommended_action_items: topic.recommendedActionItems || [],
+  sections: topic.sections || [],
+  assigned_companies: topic.assignedCompanies || [],
+})
 
 export const toolboxAdminService = {
   /**
-   * Fetch all 26 safety topics from Supabase
+   * Fetch all safety topics from Supabase
    */
   async fetchTopics(): Promise<ToolboxTopic[]> {
     if (!isSupabaseConfigured) return []
@@ -12,6 +50,7 @@ export const toolboxAdminService = {
       const { data, error } = await supabase
         .from("toolbox_topics")
         .select("*")
+        .order("trade", { ascending: true })
         .order("number", { ascending: true })
 
       if (error) {
@@ -19,20 +58,7 @@ export const toolboxAdminService = {
         return []
       }
 
-      return (data || []).map((row: any) => ({
-        id: row.id,
-        number: row.number,
-        titleEn: row.title_en,
-        titleEs: row.title_es,
-        trade: row.trade || "Concrete & Masonry",
-        oshaStandard: row.osha_standard,
-        durationMinutes: row.duration_minutes || 15,
-        keyHazards: Array.isArray(row.key_hazards) ? row.key_hazards : [],
-        discussionPoints: Array.isArray(row.discussion_points) ? row.discussion_points : [],
-        recommendedActionItems: Array.isArray(row.recommended_action_items) ? row.recommended_action_items : [],
-        lastCovered: row.last_covered || undefined,
-        status: (row.status?.toLowerCase() === "inactive" || row.status === "no") ? "inactive" : "active",
-      }))
+      return (data || []).map(mapTopicRow)
     } catch (err) {
       console.error("[toolboxAdminService] Unexpected error:", err)
       return []
@@ -47,19 +73,7 @@ export const toolboxAdminService = {
 
     try {
       const id = `tt-${Date.now()}`
-      const payload = {
-        id,
-        number: topic.number,
-        status: topic.status || "active",
-        title_en: topic.titleEn,
-        title_es: topic.titleEs,
-        trade: topic.trade || "Concrete & Masonry",
-        osha_standard: topic.oshaStandard,
-        duration_minutes: topic.durationMinutes || 15,
-        key_hazards: topic.keyHazards || [],
-        discussion_points: topic.discussionPoints || [],
-        recommended_action_items: topic.recommendedActionItems || [],
-      }
+      const payload = toTopicRow(topic, id)
 
       const { data, error } = await supabase
         .from("toolbox_topics")
@@ -72,21 +86,52 @@ export const toolboxAdminService = {
         return null
       }
 
-      return {
-        id: data.id,
-        number: data.number,
-        titleEn: data.title_en,
-        titleEs: data.title_es,
-        trade: data.trade,
-        oshaStandard: data.osha_standard,
-        durationMinutes: data.duration_minutes,
-        keyHazards: data.key_hazards,
-        discussionPoints: data.discussion_points,
-        recommendedActionItems: data.recommended_action_items,
-      }
+      return mapTopicRow(data)
     } catch (err) {
       console.error("[toolboxAdminService] Topic insert exception:", err)
       return null
+    }
+  },
+
+  /**
+   * Bulk import / upsert topics (chunked for 525+ talks across 21 trades)
+   */
+  async bulkImportTopics(
+    topics: Omit<ToolboxTopic, "id">[],
+    mode: "append" | "replace"
+  ): Promise<{ ok: boolean; count: number; error?: string }> {
+    if (!isSupabaseConfigured) return { ok: false, count: 0, error: "Supabase not configured" }
+    if (!topics.length) return { ok: false, count: 0, error: "No topics to import" }
+
+    try {
+      if (mode === "replace") {
+        const { error: delErr } = await supabase
+          .from("toolbox_topics")
+          .delete()
+          .neq("id", "")
+        if (delErr) {
+          console.error("[toolboxAdminService] Replace clear error:", delErr.message)
+          return { ok: false, count: 0, error: delErr.message }
+        }
+      }
+
+      const batchStamp = Date.now().toString(36)
+      const rows = topics.map((t, idx) => toTopicRow(t, `tt-${batchStamp}-${idx + 1}`))
+
+      const chunkSize = 100
+      for (let i = 0; i < rows.length; i += chunkSize) {
+        const chunk = rows.slice(i, i + chunkSize)
+        const { error } = await supabase.from("toolbox_topics").upsert(chunk)
+        if (error) {
+          console.error("[toolboxAdminService] Bulk upsert error:", error.message)
+          return { ok: false, count: i, error: error.message }
+        }
+      }
+
+      return { ok: true, count: rows.length }
+    } catch (err: unknown) {
+      console.error("[toolboxAdminService] Bulk import exception:", err)
+      return { ok: false, count: 0, error: err instanceof Error ? err.message : "Bulk import failed" }
     }
   },
 
@@ -97,7 +142,7 @@ export const toolboxAdminService = {
     if (!isSupabaseConfigured) return false
 
     try {
-      const payload: any = {}
+      const payload: Record<string, unknown> = {}
       if (updates.number !== undefined) payload.number = updates.number
       if (updates.status !== undefined) payload.status = updates.status
       if (updates.titleEn !== undefined) payload.title_en = updates.titleEn
@@ -108,6 +153,8 @@ export const toolboxAdminService = {
       if (updates.keyHazards !== undefined) payload.key_hazards = updates.keyHazards
       if (updates.discussionPoints !== undefined) payload.discussion_points = updates.discussionPoints
       if (updates.recommendedActionItems !== undefined) payload.recommended_action_items = updates.recommendedActionItems
+      if (updates.sections !== undefined) payload.sections = updates.sections
+      if (updates.assignedCompanies !== undefined) payload.assigned_companies = updates.assignedCompanies
       if ("lastCovered" in updates) payload.last_covered = updates.lastCovered || null
 
       const { error } = await supabase
@@ -122,6 +169,75 @@ export const toolboxAdminService = {
       return true
     } catch (err) {
       console.error("[toolboxAdminService] Topic update exception:", err)
+      return false
+    }
+  },
+
+  /**
+   * Bulk assign selected topics to companies (empty array = Global / All Companies)
+   */
+  async assignTopicsToCompanies(topicIds: string[], companies: string[]): Promise<boolean> {
+    if (!isSupabaseConfigured || topicIds.length === 0) return false
+
+    try {
+      const { error } = await supabase
+        .from("toolbox_topics")
+        .update({ assigned_companies: companies })
+        .in("id", topicIds)
+
+      if (error) {
+        console.error("[toolboxAdminService] Bulk company assign error:", error.message)
+        return false
+      }
+      return true
+    } catch (err) {
+      console.error("[toolboxAdminService] Bulk company assign exception:", err)
+      return false
+    }
+  },
+
+  /**
+   * Bulk update topic active/inactive status
+   */
+  async bulkSetTopicsStatus(topicIds: string[], newStatus: "active" | "inactive"): Promise<boolean> {
+    if (!isSupabaseConfigured || topicIds.length === 0) return false
+
+    try {
+      const { error } = await supabase
+        .from("toolbox_topics")
+        .update({ status: newStatus })
+        .in("id", topicIds)
+
+      if (error) {
+        console.error("[toolboxAdminService] Bulk status update error:", error.message)
+        return false
+      }
+      return true
+    } catch (err) {
+      console.error("[toolboxAdminService] Bulk status exception:", err)
+      return false
+    }
+  },
+
+  /**
+   * Bulk delete selected topics
+   */
+  async bulkDeleteTopics(topicIds: string[]): Promise<boolean> {
+    if (!isSupabaseConfigured || topicIds.length === 0) return false
+
+    try {
+      const { error } = await supabase
+        .from("toolbox_topics")
+        .delete()
+        .in("id", topicIds)
+
+      if (error) {
+        console.error("[toolboxAdminService] Bulk delete error:", error.message)
+        return false
+      }
+      return true
+    } catch (err) {
+      console.error("[toolboxAdminService] Bulk delete exception:", err)
       return false
     }
   },
@@ -213,17 +329,17 @@ export const toolboxAdminService = {
         return []
       }
 
-      return (data || []).map((row: any) => ({
-        id: row.id,
-        moduleType: row.module_type,
-        title: row.title,
-        companyName: row.company_name,
-        foremanName: row.foreman_name,
-        foremanEmail: row.foreman_email,
-        jobSiteId: row.job_site_id || "",
-        jobSiteName: row.job_site_name || "",
+      return (data || []).map((row: Record<string, unknown>) => ({
+        id: String(row.id || ""),
+        moduleType: row.module_type as SubmissionRecord["moduleType"],
+        title: String(row.title || ""),
+        companyName: String(row.company_name || ""),
+        foremanName: String(row.foreman_name || ""),
+        foremanEmail: String(row.foreman_email || ""),
+        jobSiteId: String(row.job_site_id || ""),
+        jobSiteName: String(row.job_site_name || ""),
         timestamp: row.created_at
-          ? new Date(row.created_at).toLocaleString("en-US", {
+          ? new Date(String(row.created_at)).toLocaleString("en-US", {
               month: "short",
               day: "numeric",
               year: "numeric",
@@ -231,9 +347,9 @@ export const toolboxAdminService = {
               minute: "2-digit",
             })
           : "Recently",
-        syncStatus: (row.sync_status || "synced") as any,
-        recipients: row.recipients || [],
-        data: row.data || {},
+        syncStatus: (row.sync_status || "synced") as SubmissionRecord["syncStatus"],
+        recipients: Array.isArray(row.recipients) ? (row.recipients as string[]) : [],
+        data: (row.data as Record<string, unknown>) || {},
         pdfGenerated: true,
       }))
     } catch (err) {
@@ -248,11 +364,13 @@ export const toolboxAdminService = {
     scheduleDay: string
     enforceDayOfWeek: boolean
     oneTalkPerWeek: boolean
+    allowForemanDayOverride: boolean
   }> {
     const fallback = {
       scheduleDay: "Friday",
-      enforceDayOfWeek: true,
+      enforceDayOfWeek: false,
       oneTalkPerWeek: true,
+      allowForemanDayOverride: true,
     }
 
     if (!isSupabaseConfigured) return fallback
@@ -268,11 +386,17 @@ export const toolboxAdminService = {
         return fallback
       }
 
-      const conf = data.emergency_hospital as any
+      const conf = data.emergency_hospital as {
+        scheduleDay?: string
+        enforceDayOfWeek?: boolean
+        oneTalkPerWeek?: boolean
+        allowForemanDayOverride?: boolean
+      }
       return {
         scheduleDay: conf.scheduleDay || "Friday",
-        enforceDayOfWeek: conf.enforceDayOfWeek !== false,
+        enforceDayOfWeek: conf.enforceDayOfWeek === true,
         oneTalkPerWeek: conf.oneTalkPerWeek !== false,
+        allowForemanDayOverride: conf.allowForemanDayOverride !== false,
       }
     } catch (err) {
       console.error("[toolboxAdminService] Error fetching schedule config:", err)
@@ -287,6 +411,7 @@ export const toolboxAdminService = {
     scheduleDay: string
     enforceDayOfWeek: boolean
     oneTalkPerWeek: boolean
+    allowForemanDayOverride: boolean
   }): Promise<boolean> {
     if (!isSupabaseConfigured) return false
 
@@ -295,7 +420,7 @@ export const toolboxAdminService = {
         id: "global-toolbox-schedule",
         name: "Global Toolbox Schedule Settings",
         job_number: "GLOBAL-TOOLBOX-CONFIG",
-        company_name: "Titan Concrete & Masonry Contractors LLC",
+        company_name: "All Contractors",
         status: "active",
         emergency_hospital: config,
         urgent_care: {},

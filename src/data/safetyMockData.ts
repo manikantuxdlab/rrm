@@ -29,6 +29,30 @@ export const TRADES_LIST = [
   "Paving, Asphalt & Concrete Flatwork",
 ]
 
+export const TOOLBOX_TRADES_LIST = [
+  "General Contractor",
+  "HVAC",
+  "Carpentry",
+  "Masonry",
+  "Concrete",
+  "Metal Erection / Ornamental / Structural Steel",
+  "Curb Striping / Sealcoating",
+  "Painting",
+  "Roofing",
+  "Excavation",
+  "Electrical",
+  "Trucking",
+  "Water / Sewer / Septic",
+  "Door & Window Contractors",
+  "Paving Driveways & Parking Lots Contractors",
+  "Drywall Contractors",
+  "Paving Street & Road Contractors",
+  "Cable Installation / Directional Boring Contractors",
+  "Landscape Contractors",
+  "Dump Truck Operations",
+  "Plumbing Contractors",
+]
+
 export const MOCK_COMPANIES: ClientCompany[] = [
   {
     id: "comp-01",

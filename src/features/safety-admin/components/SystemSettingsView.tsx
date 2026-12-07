@@ -1,4 +1,5 @@
 import * as React from "react"
+import { toast } from "sonner"
 import {
   Card,
   CardContent,
@@ -27,10 +28,12 @@ export function SystemSettingsView() {
     scheduleDay: string
     enforceDayOfWeek: boolean
     oneTalkPerWeek: boolean
+    allowForemanDayOverride: boolean
   }>({
     scheduleDay: "Friday",
-    enforceDayOfWeek: true,
+    enforceDayOfWeek: false,
     oneTalkPerWeek: true,
+    allowForemanDayOverride: true,
   })
   const [isLoading, setIsLoading] = React.useState<boolean>(true)
   const [isSaving, setIsSaving] = React.useState<boolean>(false)
@@ -64,9 +67,10 @@ export function SystemSettingsView() {
       const ok = await toolboxAdminService.saveScheduleConfig(scheduleConfig)
       if (ok) {
         setSaveSuccess(true)
+        toast.success("Toolbox schedule settings synced to mobile.")
         setTimeout(() => setSaveSuccess(false), 3000)
       } else {
-        alert("Failed to update settings. Please check connection.")
+        toast.error("Failed to update settings. Please check connection.")
       }
     } finally {
       setIsSaving(false)
@@ -139,15 +143,15 @@ export function SystemSettingsView() {
               <CardHeader className="pb-3 border-b border-border/60">
                 <CardTitle className="text-sm font-bold flex items-center gap-2">
                   <Calendar className="size-4 text-primary" />
-                  Weekly Briefing Day
+                  Default Weekly Briefing Day
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Designate the standard day of the week when field foremen must conduct 15-minute safety talks.
+                  Fallback day used in mobile Today&apos;s Tasks when a foreman has not chosen their own preferred day.
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-4 space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {["Friday", "Monday", "Tuesday", "Wednesday", "Thursday", "Saturday", "Any"].map((day) => (
+                  {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Any"].map((day) => (
                     <button
                       key={day}
                       type="button"
@@ -163,7 +167,7 @@ export function SystemSettingsView() {
                   ))}
                 </div>
                 <p className="text-[11.5px] text-muted-foreground">
-                  Recommended industry practice: <b>Friday</b> mornings prior to weekly site closeout.
+                  Foremen can override this default in the mobile app so their Toolbox Talk appears in <b>Today&apos;s Tasks</b> on their chosen day.
                 </p>
               </CardContent>
             </Card>
@@ -172,21 +176,44 @@ export function SystemSettingsView() {
               <CardHeader className="pb-3 border-b border-border/60">
                 <CardTitle className="text-sm font-bold flex items-center gap-2">
                   <Lock className="size-4 text-primary" />
-                  Field Lockout & Attendance Protections
+                  Field Flexibility &amp; Attendance Rules
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Automate compliance guardrails to prevent duplicate or unapproved submissions in the mobile app.
+                  Configure Today&apos;s Tasks day selection and whether attendance recording is open on any day.
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-4 space-y-4">
-                {/* 1. One Talk Per Week Lock */}
+                {/* 1. Foreman Day Override */}
+                <div className="flex items-start justify-between gap-4 p-4 rounded-xl border border-border/70 bg-muted/10">
+                  <div className="space-y-1">
+                    <div className="text-xs font-bold text-foreground">
+                      Allow Foremen to Choose Today&apos;s Tasks Day
+                    </div>
+                    <div className="text-[11px] text-muted-foreground leading-relaxed">
+                      Lets each foreman pick which day of the week their Toolbox Talk appears in Today&apos;s Tasks (falls back to {scheduleConfig.scheduleDay} if unset).
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={scheduleConfig.allowForemanDayOverride}
+                    onChange={(e) =>
+                      setScheduleConfig((prev) => ({
+                        ...prev,
+                        allowForemanDayOverride: e.target.checked,
+                      }))
+                    }
+                    className="size-4.5 accent-primary cursor-pointer shrink-0 mt-0.5"
+                  />
+                </div>
+
+                {/* 2. One Talk Per Week Lock */}
                 <div className="flex items-start justify-between gap-4 p-4 rounded-xl border border-border/70 bg-muted/10">
                   <div className="space-y-1">
                     <div className="text-xs font-bold text-foreground">
                       1 Talk Per Week per Site Lock
                     </div>
                     <div className="text-[11px] text-muted-foreground leading-relaxed">
-                      Once attendance is certified for an active jobsite, the mobile module automatically locks until the following week (Monday 00:00). Foremen can view the signed PDF but cannot re-submit.
+                      Once attendance is certified for an active jobsite, the mobile module marks that week completed until Monday 00:00. Foremen can still view the signed PDF.
                     </div>
                   </div>
                   <input
@@ -202,14 +229,14 @@ export function SystemSettingsView() {
                   />
                 </div>
 
-                {/* 2. Strict Day Enforcement */}
+                {/* 3. Optional Strict Day Lock (OFF by default) */}
                 <div className="flex items-start justify-between gap-4 p-4 rounded-xl border border-border/70 bg-muted/10">
                   <div className="space-y-1">
                     <div className="text-xs font-bold text-foreground">
-                      Enforce Scheduled Day Lock
+                      Strict Scheduled-Day Lock (Off by Default)
                     </div>
                     <div className="text-[11px] text-muted-foreground leading-relaxed">
-                      Strictly lock mobile attendance recording on all other days of the week except {scheduleConfig.scheduleDay}. Foremen receive an alert with next unlock timing.
+                      When unchecked (recommended), foremen can open a talk and record attendance on any day of the week, even if scheduled for another day. Enable only to restrict attendance to {scheduleConfig.scheduleDay} only.
                     </div>
                   </div>
                   <input
@@ -238,15 +265,27 @@ export function SystemSettingsView() {
                 </h4>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                These rules sync instantly to all connected foreman devices and enforce OSHA 29 CFR 1926 standards:
+                These rules sync to connected foreman devices for Today&apos;s Tasks and attendance recording:
               </p>
 
               <div className="mt-4 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between pb-2 border-b border-primary/15">
-                  <span className="text-muted-foreground">Briefing Day:</span>
+                  <span className="text-muted-foreground">Default Day:</span>
                   <Badge variant="outline" className="font-bold border-primary/30">
                     {scheduleConfig.scheduleDay}
                   </Badge>
+                </div>
+                <div className="flex items-center justify-between pb-2 border-b border-primary/15">
+                  <span className="text-muted-foreground">Foreman Day Choice:</span>
+                  <span className={`font-bold ${scheduleConfig.allowForemanDayOverride ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}>
+                    {scheduleConfig.allowForemanDayOverride ? "Allowed (Today's Tasks)" : "Admin Default Only"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between pb-2 border-b border-primary/15">
+                  <span className="text-muted-foreground">Attendance Access:</span>
+                  <span className={`font-bold ${!scheduleConfig.enforceDayOfWeek ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600"}`}>
+                    {scheduleConfig.enforceDayOfWeek ? `Strict (${scheduleConfig.scheduleDay}s only)` : "Any Day (Unlocked)"}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between pb-2 border-b border-primary/15">
                   <span className="text-muted-foreground">Duplicate Lock:</span>
@@ -254,22 +293,16 @@ export function SystemSettingsView() {
                     {scheduleConfig.oneTalkPerWeek ? "Enabled (1/Week)" : "Disabled"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between pb-2 border-b border-primary/15">
-                  <span className="text-muted-foreground">Day Enforcement:</span>
-                  <span className={`font-bold ${scheduleConfig.enforceDayOfWeek ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"}`}>
-                    {scheduleConfig.enforceDayOfWeek ? `Strict (${scheduleConfig.scheduleDay}s only)` : "Flexible"}
-                  </span>
-                </div>
               </div>
             </Card>
 
             <Card className="rounded-2xl border-border/80 bg-card p-4 space-y-2 text-xs text-muted-foreground shadow-2xs">
-              <div className="font-bold text-foreground">💡 How Site Locking Works:</div>
+              <div className="font-bold text-foreground">💡 How Flexible Scheduling Works:</div>
               <p className="leading-relaxed">
-                When a foreman on Jobsite Alpha submits attendance, Supabase records the timestamp. The mobile app automatically detects this and marks Jobsite Alpha as <b>"Completed for this Week"</b>.
+                Each foreman can pick their preferred day so the Toolbox Talk appears in <b>Today&apos;s Tasks</b> on that day, while still being able to open and record attendance on any other day of the week.
               </p>
               <p className="leading-relaxed">
-                Switching to Jobsite Beta will immediately allow attendance if Jobsite Beta has not been covered yet.
+                Once a jobsite submits attendance for the week, switching to another jobsite allows attendance there if not yet covered.
               </p>
             </Card>
           </div>

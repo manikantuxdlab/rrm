@@ -1,4 +1,5 @@
 import * as React from "react"
+import { toast } from "sonner"
 import {
   Card,
   CardContent,
@@ -33,19 +34,29 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { DataTablePagination } from "@/components/ui/data-table-global"
 import { toolboxAdminService } from "@/services"
-import type { SubmissionRecord, ToolboxTopic } from "@/types"
+import { fetchCompanies } from "@/services/companiesService"
+import { MOCK_COMPANIES, TOOLBOX_TRADES_LIST } from "@/data/safetyMockData"
+import type { ClientCompany, SubmissionRecord, ToolboxTopic } from "@/types"
+import {
+  countLiteralWords,
+  countSectionsWords,
+  deriveLegacyFieldsFromSections,
+  formatSectionsToText,
+  getEffectiveSections,
+  parseSectionsFromText,
+} from "@/lib/toolboxTalkParser"
+import { ToolboxImportModal } from "./ToolboxImportModal"
 import {
   MessageSquareCheck,
   CheckCircle2,
   XCircle,
-  Clock,
   FileCheck,
   Eye,
   Users,
   Search,
   Loader2,
-  AlertCircle,
   Building2,
   Download,
   LayoutGrid,
@@ -55,67 +66,85 @@ import {
   Trash2,
   Save,
   MoreVertical,
+  UploadCloud,
+  Globe,
 } from "lucide-react"
+
+interface TopicFormState {
+  number: number
+  status: "active" | "inactive"
+  titleEn: string
+  titleEs: string
+  oshaStandard: string
+  trade: string
+  durationMinutes: number
+  assignedCompanies: string[]
+  structuredContent: string
+}
+
+const DEFAULT_FORM_STATE: TopicFormState = {
+  number: 1,
+  status: "active",
+  titleEn: "",
+  titleEs: "",
+  oshaStandard: "29 CFR 1926",
+  trade: TOOLBOX_TRADES_LIST[0] || "General Contractor",
+  durationMinutes: 15,
+  assignedCompanies: [],
+  structuredContent: "",
+}
 
 export function ToolboxTalksView({
   onSelectSubmission,
 }: {
   onSelectSubmission: (submission: SubmissionRecord) => void
 }) {
-  // Live State from Supabase
   const [topics, setTopics] = React.useState<ToolboxTopic[]>([])
   const [submissions, setSubmissions] = React.useState<SubmissionRecord[]>([])
+  const [companies, setCompanies] = React.useState<ClientCompany[]>(MOCK_COMPANIES)
   const [isLoading, setIsLoading] = React.useState<boolean>(true)
 
   const [activeTab, setActiveTab] = React.useState<"library" | "rosters">("library")
   const [searchQuery, setSearchQuery] = React.useState("")
+  const [tradeFilter, setTradeFilter] = React.useState<string>("all")
+  const [companyFilter, setCompanyFilter] = React.useState<string>("all")
 
-  // View Mode: Table (default) vs Grid Cards (Independent for Library & Rosters)
+  // Pagination for 525+ library rows
+  const [currentPage, setCurrentPage] = React.useState(1)
+  const [pageSize, setPageSize] = React.useState(25)
+
+  // View Mode: Table (default) vs Grid Cards
   const [libraryViewMode, setLibraryViewMode] = React.useState<"table" | "grid">("table")
   const [rostersViewMode, setRostersViewMode] = React.useState<"table" | "grid">("table")
 
-  // Checkbox selections for Library & Rosters
+  // Selections
   const [selectedTopicIds, setSelectedTopicIds] = React.useState<string[]>([])
   const [selectedRosterIds, setSelectedRosterIds] = React.useState<string[]>([])
+  const [bulkCompanyTarget, setBulkCompanyTarget] = React.useState<string>("")
 
-  // Topic View Drawer (Row click sheet open)
+  // Drawers & Modals
   const [viewingTopic, setViewingTopic] = React.useState<ToolboxTopic | null>(null)
   const [isViewSheetOpen, setIsViewSheetOpen] = React.useState(false)
   const [drawerLang, setDrawerLang] = React.useState<"en" | "es">("en")
 
-  // Edit Topic Sheet Drawer
+  const [formMode, setFormMode] = React.useState<"add" | "edit" | null>(null)
   const [editingTopic, setEditingTopic] = React.useState<ToolboxTopic | null>(null)
-  const [isEditSheetOpen, setIsEditSheetOpen] = React.useState(false)
-
-  // Add Topic Sheet Drawer
-  const [isAddSheetOpen, setIsAddSheetOpen] = React.useState(false)
+  const [formState, setFormState] = React.useState<TopicFormState>(DEFAULT_FORM_STATE)
   const [isSaving, setIsSaving] = React.useState(false)
+  const [isImportOpen, setIsImportOpen] = React.useState(false)
 
-  // Form State for Add / Edit
-  const [formNumber, setFormNumber] = React.useState<number>(1)
-  const [formStatus, setFormStatus] = React.useState<"active" | "inactive">("active")
-  const [formTitleEn, setFormTitleEn] = React.useState("")
-  const [formTitleEs, setFormTitleEs] = React.useState("")
-  const [formOsha, setFormOsha] = React.useState("")
-  const [formTrade, setFormTrade] = React.useState("Concrete & Masonry")
-  const [formDuration, setFormDuration] = React.useState(15)
-  const [formHazards, setFormHazards] = React.useState<string>("")
-  const [formDiscussion, setFormDiscussion] = React.useState<string>("")
-  const [formActions, setFormActions] = React.useState<string>("")
-  // Schedule Config State
-  
-
-
-  // Load topics and real submissions on mount
-  const loadData = React.useCallback(async () => {
-    setIsLoading(true)
+  const fetchAndSetData = React.useCallback(async () => {
     try {
-      const [fetchedTopics, fetchedSubmissions] = await Promise.all([
+      const [fetchedTopics, fetchedSubmissions, fetchedCompanies] = await Promise.all([
         toolboxAdminService.fetchTopics(),
         toolboxAdminService.fetchToolboxSubmissions(),
+        fetchCompanies().catch(() => []),
       ])
       setTopics(fetchedTopics)
       setSubmissions(fetchedSubmissions)
+      if (fetchedCompanies && fetchedCompanies.length > 0) {
+        setCompanies(fetchedCompanies)
+      }
     } catch (err) {
       console.error("[ToolboxTalksView] Load data error:", err)
     } finally {
@@ -123,170 +152,271 @@ export function ToolboxTalksView({
     }
   }, [])
 
+  const loadData = React.useCallback(async () => {
+    setIsLoading(true)
+    await fetchAndSetData()
+  }, [fetchAndSetData])
+
   React.useEffect(() => {
-    loadData()
-  }, [loadData])
+    let mounted = true
+    Promise.all([
+      toolboxAdminService.fetchTopics(),
+      toolboxAdminService.fetchToolboxSubmissions(),
+      fetchCompanies().catch(() => []),
+    ])
+      .then(([fetchedTopics, fetchedSubmissions, fetchedCompanies]) => {
+        if (!mounted) return
+        setTopics(fetchedTopics)
+        setSubmissions(fetchedSubmissions)
+        if (fetchedCompanies && fetchedCompanies.length > 0) {
+          setCompanies(fetchedCompanies)
+        }
+      })
+      .catch((err) => {
+        console.error("[ToolboxTalksView] Load data error:", err)
+      })
+      .finally(() => {
+        if (mounted) setIsLoading(false)
+      })
+    return () => {
+      mounted = false
+    }
+  }, [])
 
+  const availableTrades = React.useMemo(() => {
+    const merged = new Set<string>(TOOLBOX_TRADES_LIST)
+    topics.forEach((t) => {
+      if (t.trade?.trim()) merged.add(t.trade.trim())
+    })
+    return Array.from(merged)
+  }, [topics])
 
-
-
-  // Toggle Active / Inactive Status
   const handleToggleStatus = async (topicId: string, currentStatus?: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation()
     const nextStatus: "active" | "inactive" = currentStatus === "inactive" ? "active" : "inactive"
-    // Optimistic UI update
-    setTopics(prev => prev.map(t => t.id === topicId ? { ...t, status: nextStatus } : t))
-    if (viewingTopic && viewingTopic.id === topicId) {
-      setViewingTopic(prev => prev ? { ...prev, status: nextStatus } : null)
+    setTopics((prev) => prev.map((t) => (t.id === topicId ? { ...t, status: nextStatus } : t)))
+    if (viewingTopic?.id === topicId) {
+      setViewingTopic((prev) => (prev ? { ...prev, status: nextStatus } : null))
     }
 
     const ok = await toolboxAdminService.setTopicStatus(topicId, nextStatus)
     if (!ok) {
-      await loadData() // Revert if failed
+      toast.error("Failed to update topic status.")
+      await loadData()
     }
   }
 
-  // Open Topic Details View Sheet (On row click)
   const handleOpenView = (topic: ToolboxTopic) => {
     setViewingTopic(topic)
     setDrawerLang("en")
     setIsViewSheetOpen(true)
   }
 
-  // Open Edit Sheet
   const handleOpenEdit = (topic: ToolboxTopic, e?: React.MouseEvent) => {
     if (e) e.stopPropagation()
+    const effectiveSections = getEffectiveSections(topic)
     setEditingTopic(topic)
-    setFormNumber(topic.number)
-    setFormStatus((topic.status === "inactive" ? "inactive" : "active"))
-    setFormTitleEn(topic.titleEn || "")
-    setFormTitleEs(topic.titleEs || "")
-    setFormOsha(topic.oshaStandard || "")
-    setFormTrade(topic.trade || "Concrete & Masonry")
-    setFormDuration(topic.durationMinutes || 15)
-    setFormHazards((topic.keyHazards || []).join("\n"))
-    setFormDiscussion((topic.discussionPoints || []).join("\n"))
-    setFormActions((topic.recommendedActionItems || []).join("\n"))
+    setFormState({
+      number: topic.number,
+      status: topic.status === "inactive" ? "inactive" : "active",
+      titleEn: topic.titleEn || "",
+      titleEs: topic.titleEs || "",
+      oshaStandard: topic.oshaStandard || "29 CFR 1926",
+      trade: topic.trade || TOOLBOX_TRADES_LIST[0],
+      durationMinutes: topic.durationMinutes || 15,
+      assignedCompanies: topic.assignedCompanies || [],
+      structuredContent: formatSectionsToText(effectiveSections),
+    })
     setIsViewSheetOpen(false)
-    setIsEditSheetOpen(true)
+    setFormMode("edit")
   }
 
-  // Open Add Sheet
   const handleOpenAdd = () => {
     const nextNumber = topics.length > 0 ? Math.max(...topics.map((t) => t.number)) + 1 : 1
-    setFormNumber(nextNumber)
-    setFormStatus("active")
-    setFormTitleEn("")
-    setFormTitleEs("")
-    setFormOsha("29 CFR 1926.")
-    setFormTrade("Concrete & Masonry")
-    setFormDuration(15)
-    setFormHazards("")
-    setFormDiscussion("")
-    setFormActions("")
-    setIsAddSheetOpen(true)
+    setEditingTopic(null)
+    setFormState({
+      ...DEFAULT_FORM_STATE,
+      number: nextNumber,
+      trade: tradeFilter !== "all" ? tradeFilter : TOOLBOX_TRADES_LIST[0],
+      assignedCompanies:
+        companyFilter !== "all" && companyFilter !== "global" ? [companyFilter] : [],
+    })
+    setFormMode("add")
   }
 
-  // Save Edit
-  const handleSaveEdit = async () => {
-    if (!editingTopic) return
-    setIsSaving(true)
-    try {
-      const updates: Partial<ToolboxTopic> = {
-        number: Number(formNumber),
-        status: formStatus,
-        titleEn: formTitleEn.trim(),
-        titleEs: formTitleEs.trim(),
-        oshaStandard: formOsha.trim(),
-        trade: formTrade.trim(),
-        durationMinutes: Number(formDuration),
-        keyHazards: formHazards.split("\n").map((s) => s.trim()).filter(Boolean),
-        discussionPoints: formDiscussion.split("\n").map((s) => s.trim()).filter(Boolean),
-        recommendedActionItems: formActions.split("\n").map((s) => s.trim()).filter(Boolean),
-      }
-
-      const success = await toolboxAdminService.updateTopic(editingTopic.id, updates)
-      if (success) {
-        setIsEditSheetOpen(false)
-        await loadData()
-      } else {
-        alert("Failed to update topic in Supabase.")
-      }
-    } finally {
-      setIsSaving(false)
-    }
+  const toggleFormCompany = (companyName: string) => {
+    setFormState((prev) => ({
+      ...prev,
+      assignedCompanies: prev.assignedCompanies.includes(companyName)
+        ? prev.assignedCompanies.filter((c) => c !== companyName)
+        : [...prev.assignedCompanies, companyName],
+    }))
   }
 
-  // Save Add
-  const handleSaveAdd = async () => {
-    if (!formTitleEn.trim()) {
-      alert("Please provide an English Title.")
+  const handleSaveForm = async () => {
+    if (!formState.titleEn.trim()) {
+      toast.warning("Please provide a Topic Title.")
       return
     }
     setIsSaving(true)
     try {
-      const newTopicData = {
-        number: Number(formNumber),
-        status: formStatus,
-        titleEn: formTitleEn.trim(),
-        titleEs: formTitleEs.trim() || formTitleEn.trim(),
-        oshaStandard: formOsha.trim(),
-        trade: formTrade.trim(),
-        durationMinutes: Number(formDuration),
-        keyHazards: formHazards.split("\n").map((s) => s.trim()).filter(Boolean),
-        discussionPoints: formDiscussion.split("\n").map((s) => s.trim()).filter(Boolean),
-        recommendedActionItems: formActions.split("\n").map((s) => s.trim()).filter(Boolean),
+      const sections = parseSectionsFromText(formState.structuredContent)
+      const derived = deriveLegacyFieldsFromSections(sections)
+
+      const payload: Omit<ToolboxTopic, "id"> = {
+        number: Number(formState.number) || 1,
+        status: formState.status,
+        titleEn: formState.titleEn.trim(),
+        titleEs: formState.titleEs.trim() || formState.titleEn.trim(),
+        oshaStandard: formState.oshaStandard.trim(),
+        trade: formState.trade.trim() || TOOLBOX_TRADES_LIST[0],
+        durationMinutes: Number(formState.durationMinutes) || 15,
+        assignedCompanies: formState.assignedCompanies,
+        sections,
+        keyHazards: derived.keyHazards,
+        discussionPoints: derived.discussionPoints,
+        recommendedActionItems: derived.recommendedActionItems,
       }
 
-      const created = await toolboxAdminService.createTopic(newTopicData)
-      if (created) {
-        setIsAddSheetOpen(false)
-        await loadData()
-        handleOpenView(created)
+      if (formMode === "edit" && editingTopic) {
+        const success = await toolboxAdminService.updateTopic(editingTopic.id, payload)
+        if (success) {
+          toast.success(`Updated "${payload.titleEn}".`)
+          setFormMode(null)
+          await loadData()
+        } else {
+          toast.error("Failed to update topic in Supabase. Check schema migration.")
+        }
       } else {
-        alert("Failed to create topic in Supabase.")
+        const created = await toolboxAdminService.createTopic(payload)
+        if (created) {
+          toast.success(`Created "${created.titleEn}".`)
+          setFormMode(null)
+          await loadData()
+          handleOpenView(created)
+        } else {
+          toast.error("Failed to create topic in Supabase. Check schema migration.")
+        }
       }
     } finally {
       setIsSaving(false)
     }
   }
 
-  // Delete Topic
   const handleDeleteTopic = async (topicId: string, topicName: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation()
-    if (confirm(`Are you sure you want to delete "${topicName}" from Supabase?`)) {
-      setIsLoading(true)
-      const success = await toolboxAdminService.deleteTopic(topicId)
-      if (success) {
-        setIsViewSheetOpen(false)
-        await loadData()
-      } else {
-        alert("Failed to delete topic from Supabase.")
-        setIsLoading(false)
-      }
+    if (!confirm(`Are you sure you want to delete "${topicName}" from Supabase?`)) return
+    setIsLoading(true)
+    const success = await toolboxAdminService.deleteTopic(topicId)
+    if (success) {
+      toast.success("Topic deleted.")
+      setIsViewSheetOpen(false)
+      setSelectedTopicIds((prev) => prev.filter((id) => id !== topicId))
+      await loadData()
+    } else {
+      toast.error("Failed to delete topic from Supabase.")
+      setIsLoading(false)
+    }
+  }
+
+  const handleBulkImport = async (imported: Omit<ToolboxTopic, "id">[], mode: "append" | "replace") => {
+    const res = await toolboxAdminService.bulkImportTopics(imported, mode)
+    if (res.ok) {
+      toast.success(`Imported ${res.count} toolbox topics to Supabase!`)
+      setSelectedTopicIds([])
+      await loadData()
+    } else {
+      toast.error(res.error || "Bulk import failed. Ensure toolbox_topics schema is updated.")
+    }
+  }
+
+  const handleBulkAssignCompany = async (companiesToAssign: string[]) => {
+    if (!selectedTopicIds.length) return
+    const ok = await toolboxAdminService.assignTopicsToCompanies(selectedTopicIds, companiesToAssign)
+    if (ok) {
+      toast.success(
+        companiesToAssign.length > 0
+          ? `Assigned ${selectedTopicIds.length} topics to ${companiesToAssign.join(", ")}.`
+          : `Set ${selectedTopicIds.length} topics to Global (All Companies).`
+      )
+      setSelectedTopicIds([])
+      await loadData()
+    } else {
+      toast.error("Failed to update company assignments.")
+    }
+  }
+
+  const handleBulkStatus = async (status: "active" | "inactive") => {
+    if (!selectedTopicIds.length) return
+    const ok = await toolboxAdminService.bulkSetTopicsStatus(selectedTopicIds, status)
+    if (ok) {
+      toast.success(`Updated ${selectedTopicIds.length} topics to ${status}.`)
+      setSelectedTopicIds([])
+      await loadData()
+    } else {
+      toast.error("Bulk status update failed.")
+    }
+  }
+
+  const handleBulkDelete = async () => {
+    if (!selectedTopicIds.length) return
+    if (!confirm(`Delete ${selectedTopicIds.length} selected toolbox topics?`)) return
+    const ok = await toolboxAdminService.bulkDeleteTopics(selectedTopicIds)
+    if (ok) {
+      toast.success(`Deleted ${selectedTopicIds.length} topics.`)
+      setSelectedTopicIds([])
+      await loadData()
+    } else {
+      toast.error("Bulk delete failed.")
     }
   }
 
   const filteredTopics = React.useMemo(() => {
-    return topics.filter(
-      (t) =>
-        (t.titleEn && t.titleEn.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (t.titleEs && t.titleEs.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (t.trade && t.trade.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (t.oshaStandard && t.oshaStandard.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        t.number.toString().includes(searchQuery)
-    )
-  }, [topics, searchQuery])
+    const q = searchQuery.toLowerCase().trim()
+    return topics.filter((t) => {
+      const matchesTrade = tradeFilter === "all" || t.trade === tradeFilter
+      const assigned = t.assignedCompanies || []
+      const matchesCompany =
+        companyFilter === "all"
+          ? true
+          : companyFilter === "global"
+            ? assigned.length === 0
+            : assigned.includes(companyFilter)
+
+      const matchesSearch =
+        !q ||
+        t.titleEn?.toLowerCase().includes(q) ||
+        t.titleEs?.toLowerCase().includes(q) ||
+        t.trade?.toLowerCase().includes(q) ||
+        t.oshaStandard?.toLowerCase().includes(q) ||
+        assigned.some((c) => c.toLowerCase().includes(q)) ||
+        t.number.toString().includes(q)
+
+      return matchesTrade && matchesCompany && matchesSearch
+    })
+  }, [topics, searchQuery, tradeFilter, companyFilter])
+
+  const paginatedTopics = React.useMemo(() => {
+    const start = (currentPage - 1) * pageSize
+    return filteredTopics.slice(start, start + pageSize)
+  }, [filteredTopics, currentPage, pageSize])
 
   const filteredSubmissions = React.useMemo(() => {
+    const q = searchQuery.toLowerCase().trim()
     return submissions.filter(
       (s) =>
-        s.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (s.jobSiteName && s.jobSiteName.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (s.foremanName && s.foremanName.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (s.companyName && s.companyName.toLowerCase().includes(searchQuery.toLowerCase()))
+        !q ||
+        s.title.toLowerCase().includes(q) ||
+        s.jobSiteName?.toLowerCase().includes(q) ||
+        s.foremanName?.toLowerCase().includes(q) ||
+        s.companyName?.toLowerCase().includes(q)
     )
   }, [submissions, searchQuery])
+
+  const formWordCount = React.useMemo(
+    () => countLiteralWords(formState.structuredContent),
+    [formState.structuredContent]
+  )
 
   return (
     <div className="space-y-6">
@@ -298,18 +428,18 @@ export function ToolboxTalksView({
               <MessageSquareCheck className="size-5" />
             </div>
             <h2 className="text-xl font-bold text-foreground">
-              Weekly Toolbox Safety Talks & Field Rosters
+              Toolbox Safety Talks &amp; Field Rosters
             </h2>
           </div>
           <p className="text-xs text-muted-foreground mt-1">
-            26-Week OSHA Safety Curricula • Live Field Attendance Rosters • Signed PDFs from Mobile App
+            Multi-Trade OSHA Curriculum ({topics.length} Topics) • Company Assignments • Signed Field Rosters
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {/* Main Segment Tabs */}
+        <div className="flex items-center gap-2 flex-wrap">
           <div className="inline-flex rounded-xl border border-border bg-muted/60 p-1 text-xs">
             <button
+              type="button"
               onClick={() => setActiveTab("library")}
               className={`px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
                 activeTab === "library"
@@ -320,6 +450,7 @@ export function ToolboxTalksView({
               Curriculum Library
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab("rosters")}
               className={`px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
                 activeTab === "rosters"
@@ -331,18 +462,26 @@ export function ToolboxTalksView({
             </button>
           </div>
 
-          
-
-
           {activeTab === "library" && (
-            <Button
-              size="sm"
-              onClick={handleOpenAdd}
-              className="text-xs h-8.5 rounded-xl gap-1.5 bg-primary text-white font-bold cursor-pointer shadow-xs"
-            >
-              <Plus className="size-3.5" />
-              Add Topic
-            </Button>
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setIsImportOpen(true)}
+                className="text-xs h-8.5 rounded-xl gap-1.5 font-semibold cursor-pointer"
+              >
+                <UploadCloud className="size-3.5 text-primary" />
+                Import Library
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleOpenAdd}
+                className="text-xs h-8.5 rounded-xl gap-1.5 bg-primary text-white font-bold cursor-pointer shadow-xs"
+              >
+                <Plus className="size-3.5" />
+                Add Topic
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -354,28 +493,62 @@ export function ToolboxTalksView({
           <p className="text-xs text-muted-foreground">Loading topics and signed field records</p>
         </div>
       ) : activeTab === "library" ? (
-        /* ========================================================================= */
-        /* TAB 1: CURRICULUM LIBRARY (DEFAULT TABLE VIEW + CARD VIEW + SHEET DRAWER) */
-        /* ========================================================================= */
         <div className="space-y-4">
-          {/* Controls Bar: Search + Table/Grid Toggle */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-md">
-              <Search className="size-3.5 absolute left-3 top-2.5 text-muted-foreground" />
-              <Input
-                placeholder="Search 26 topics by title, OSHA standard, trade..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 h-9 text-xs rounded-xl"
-              />
+          {/* Controls Bar: Search + Trade Filter + Company Filter + View Toggle */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
+              <div className="relative flex-1 min-w-[210px] max-w-sm">
+                <Search className="size-3.5 absolute left-3 top-2.5 text-muted-foreground" />
+                <Input
+                  placeholder="Search topics by title, trade, company, OSHA..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value)
+                    setCurrentPage(1)
+                  }}
+                  className="pl-9 h-9 text-xs rounded-xl"
+                />
+              </div>
+
+              <select
+                value={tradeFilter}
+                onChange={(e) => {
+                  setTradeFilter(e.target.value)
+                  setCurrentPage(1)
+                }}
+                className="h-9 px-3 rounded-xl border border-input bg-background text-xs font-medium max-w-[230px]"
+              >
+                <option value="all">All Trades ({availableTrades.length})</option>
+                {availableTrades.map((trade) => (
+                  <option key={trade} value={trade}>
+                    {trade}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={companyFilter}
+                onChange={(e) => {
+                  setCompanyFilter(e.target.value)
+                  setCurrentPage(1)
+                }}
+                className="h-9 px-3 rounded-xl border border-input bg-background text-xs font-medium max-w-[230px]"
+              >
+                <option value="all">All Companies (Filter)</option>
+                <option value="global">Global (Unassigned / All)</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div className="flex items-center gap-3">
-              <div className="text-xs text-muted-foreground">
+              <div className="text-xs text-muted-foreground whitespace-nowrap">
                 Showing <strong className="text-foreground">{filteredTopics.length}</strong> topics
               </div>
 
-              {/* View Mode Toggle Button Group */}
               <div className="inline-flex rounded-xl border border-border bg-muted/60 p-0.5 text-xs">
                 <button
                   type="button"
@@ -385,7 +558,6 @@ export function ToolboxTalksView({
                       ? "bg-card text-foreground shadow-xs border border-border/80"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
-                  title="Table View (Default)"
                 >
                   <List className="size-3.5" />
                   <span>Table View</span>
@@ -398,7 +570,6 @@ export function ToolboxTalksView({
                       ? "bg-card text-foreground shadow-xs border border-border/80"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
-                  title="Card Grid View"
                 >
                   <LayoutGrid className="size-3.5" />
                   <span>Card View</span>
@@ -407,290 +578,397 @@ export function ToolboxTalksView({
             </div>
           </div>
 
+          {/* Bulk Action Bar */}
+          {selectedTopicIds.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-2xl border border-primary/30 bg-primary/5 text-xs">
+              <div className="font-bold text-foreground">
+                {selectedTopicIds.length} topic{selectedTopicIds.length === 1 ? "" : "s"} selected
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={bulkCompanyTarget}
+                  onChange={(e) => setBulkCompanyTarget(e.target.value)}
+                  className="h-8 px-2.5 rounded-lg border border-input bg-background text-xs max-w-[200px]"
+                >
+                  <option value="">Choose company to assign...</option>
+                  {companies.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={!bulkCompanyTarget}
+                  onClick={() => handleBulkAssignCompany([bulkCompanyTarget])}
+                  className="h-8 px-2.5 text-xs cursor-pointer"
+                >
+                  Assign Company
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => handleBulkAssignCompany([])}
+                  className="h-8 px-2.5 text-xs cursor-pointer"
+                >
+                  Set Global (All)
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => handleBulkStatus("active")}
+                  className="h-8 px-2.5 text-xs cursor-pointer"
+                >
+                  Set Active
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => handleBulkStatus("inactive")}
+                  className="h-8 px-2.5 text-xs cursor-pointer"
+                >
+                  Set Inactive
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={handleBulkDelete}
+                  className="h-8 px-2.5 text-xs text-destructive border-destructive/30 hover:bg-destructive/10 cursor-pointer"
+                >
+                  Delete
+                </Button>
+              </div>
+            </div>
+          )}
+
           {filteredTopics.length === 0 ? (
             <div className="p-12 rounded-3xl border border-dashed border-border text-center space-y-3 bg-muted/20">
               <p className="text-sm font-bold text-foreground">No Topics Found</p>
-              <p className="text-xs text-muted-foreground">Try clearing your search query.</p>
+              <p className="text-xs text-muted-foreground">
+                Try clearing your filters or import topics via the Import Library button.
+              </p>
             </div>
           ) : libraryViewMode === "table" ? (
-            /* DEFAULT TABLE VIEW FOR CURRICULUM LIBRARY */
-            <div className="rounded-2xl border border-border/80 bg-card overflow-hidden shadow-2xs">
-              <Table>
-                <TableHeader className="bg-muted/40">
-                  <TableRow>
-                    <TableHead className="w-9 px-2 py-2 text-center">
-                      <Checkbox
-                        checked={
-                          filteredTopics.length > 0 &&
-                          filteredTopics.every((t) => selectedTopicIds.includes(t.id))
-                        }
-                        onCheckedChange={(checked) => {
-                          if (checked) {
-                            const currentIds = filteredTopics.map((t) => t.id)
-                            setSelectedTopicIds(Array.from(new Set([...selectedTopicIds, ...currentIds])))
-                          } else {
-                            const currentIds = new Set(filteredTopics.map((t) => t.id))
-                            setSelectedTopicIds(selectedTopicIds.filter((id) => !currentIds.has(id)))
-                          }
-                        }}
-                        aria-label="Select all topics"
-                        className="size-3.5 mx-auto"
-                      />
-                    </TableHead>
-                    <TableHead className="w-[85px] font-bold">Topic #</TableHead>
-                    <TableHead className="font-bold">Topic Title (EN / ES)</TableHead>
-                    <TableHead className="font-bold">OSHA Standard</TableHead>
-                    <TableHead className="font-bold">Trade Division</TableHead>
-                    <TableHead className="font-bold">Duration</TableHead>
-                    <TableHead className="font-bold">Status</TableHead>
-                    <TableHead className="text-right font-bold w-[140px]">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredTopics.map((topic) => (
-                    <TableRow
-                      key={topic.id}
-                      onClick={() => handleOpenView(topic)}
-                      className={`hover:bg-muted/30 transition-colors cursor-pointer group ${
-                        selectedTopicIds.includes(topic.id) ? "bg-primary/5" : ""
-                      }`}
-                    >
-                      {/* Checkbox */}
-                      <TableCell
-                        className="w-9 px-2 py-2 text-center"
-                        onClick={(e) => e.stopPropagation()}
-                      >
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-border/80 bg-card overflow-hidden shadow-2xs">
+                <Table>
+                  <TableHeader className="bg-muted/40">
+                    <TableRow>
+                      <TableHead className="w-9 px-2 py-2 text-center">
                         <Checkbox
-                          checked={selectedTopicIds.includes(topic.id)}
+                          checked={
+                            paginatedTopics.length > 0 &&
+                            paginatedTopics.every((t) => selectedTopicIds.includes(t.id))
+                          }
                           onCheckedChange={(checked) => {
+                            const pageIds = paginatedTopics.map((t) => t.id)
                             if (checked) {
-                              setSelectedTopicIds([...selectedTopicIds, topic.id])
+                              setSelectedTopicIds(Array.from(new Set([...selectedTopicIds, ...pageIds])))
                             } else {
-                              setSelectedTopicIds(selectedTopicIds.filter((id) => id !== topic.id))
+                              const pageSet = new Set(pageIds)
+                              setSelectedTopicIds(selectedTopicIds.filter((id) => !pageSet.has(id)))
                             }
                           }}
-                          aria-label={`Select topic ${topic.titleEn}`}
+                          aria-label="Select visible topics"
                           className="size-3.5 mx-auto"
                         />
-                      </TableCell>
-
-                      {/* Topic Number */}
-                      <TableCell>
-                        <span className="inline-flex size-7 rounded-lg bg-primary/10 text-primary font-mono font-bold text-xs items-center justify-center">
-                          {topic.number < 10 ? `0${topic.number}` : topic.number}
-                        </span>
-                      </TableCell>
-
-                      {/* Title EN & ES */}
-                      <TableCell>
-                        <div className="font-bold text-xs text-foreground group-hover:text-primary transition-colors leading-snug">
-                          {topic.titleEn}
-                        </div>
-                        {topic.titleEs && (
-                          <div className="text-[11px] text-muted-foreground italic truncate max-w-md mt-0.5">
-                            {topic.titleEs}
-                          </div>
-                        )}
-                      </TableCell>
-
-                      {/* OSHA Standard */}
-                      <TableCell>
-                        <span className="font-mono text-[10.5px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-md">
-                          {topic.oshaStandard?.split("(")[0]?.trim() || "OSHA 1926"}
-                        </span>
-                      </TableCell>
-
-                      {/* Trade */}
-                      <TableCell>
-                        <span className="text-xs text-foreground font-medium">
-                          {topic.trade || "Concrete & Masonry"}
-                        </span>
-                      </TableCell>
-
-                      {/* Duration */}
-                      <TableCell>
-                        <span className="flex items-center gap-1 text-xs text-muted-foreground font-mono">
-                          <Clock className="size-3 text-muted-foreground" />
-                          {topic.durationMinutes || 15} min
-                        </span>
-                      </TableCell>
-
-                      {/* Clickable Interactive Status Toggle (Active vs Inactive) */}
-                      <TableCell onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={(e) => handleToggleStatus(topic.id, topic.status, e)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold transition-all cursor-pointer border ${
-                            topic.status !== "inactive"
-                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25"
-                              : "bg-muted/70 text-muted-foreground border-border/80 hover:bg-muted"
-                          }`}
-                          title={`Click to set ${topic.status !== "inactive" ? "Inactive" : "Active"}`}
-                        >
-                          <span
-                            className={`size-1.5 rounded-full ${
-                              topic.status !== "inactive" ? "bg-emerald-500" : "bg-muted-foreground/60"
-                            }`}
-                          />
-                          <span>{topic.status !== "inactive" ? "Active" : "Inactive"}</span>
-                        </button>
-                      </TableCell>
-
-                      {/* 3-Dot Dropdown Action Menu: View, Edit, Status Toggle, Delete */}
-                      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-end">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                className="size-7 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
-                                title="Actions"
-                              >
-                                <MoreVertical className="size-4" />
-                                <span className="sr-only">Open Actions Menu</span>
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-44 text-xs rounded-xl p-1 shadow-lg border-border">
-                              <DropdownMenuItem
-                                onClick={() => handleOpenView(topic)}
-                                className="flex items-center gap-2 cursor-pointer font-medium py-1.5"
-                              >
-                                <Eye className="size-3.5 text-muted-foreground" />
-                                <span>View Details</span>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={(e) => handleOpenEdit(topic, e)}
-                                className="flex items-center gap-2 cursor-pointer font-medium text-primary py-1.5"
-                              >
-                                <Edit2 className="size-3.5" />
-                                <span>Edit Topic</span>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={(e) => handleToggleStatus(topic.id, topic.status, e)}
-                                className="flex items-center gap-2 cursor-pointer font-medium text-foreground py-1.5"
-                              >
-                                {topic.status !== "inactive" ? (
-                                  <>
-                                    <XCircle className="size-3.5 text-muted-foreground" />
-                                    <span>Set Inactive</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <CheckCircle2 className="size-3.5 text-emerald-600" />
-                                    <span>Set Active</span>
-                                  </>
-                                )}
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator className="my-1" />
-                              <DropdownMenuItem
-                                onClick={(e) => handleDeleteTopic(topic.id, topic.titleEn, e)}
-                                className="flex items-center gap-2 cursor-pointer font-medium text-destructive focus:text-destructive py-1.5"
-                              >
-                                <Trash2 className="size-3.5" />
-                                <span>Delete</span>
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </TableCell>
+                      </TableHead>
+                      <TableHead className="w-[80px] font-bold">Topic #</TableHead>
+                      <TableHead className="font-bold">Topic Title (EN / ES)</TableHead>
+                      <TableHead className="font-bold">Trade Division</TableHead>
+                      <TableHead className="font-bold">Company Assignment</TableHead>
+                      <TableHead className="font-bold">OSHA / Words</TableHead>
+                      <TableHead className="font-bold">Status</TableHead>
+                      <TableHead className="text-right font-bold w-[90px]">Actions</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedTopics.map((topic) => {
+                      const assigned = topic.assignedCompanies || []
+                      const words = countSectionsWords(getEffectiveSections(topic))
+
+                      return (
+                        <TableRow
+                          key={topic.id}
+                          onClick={() => handleOpenView(topic)}
+                          className={`hover:bg-muted/30 transition-colors cursor-pointer group ${
+                            selectedTopicIds.includes(topic.id) ? "bg-primary/5" : ""
+                          }`}
+                        >
+                          <TableCell
+                            className="w-9 px-2 py-2 text-center"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Checkbox
+                              checked={selectedTopicIds.includes(topic.id)}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  setSelectedTopicIds([...selectedTopicIds, topic.id])
+                                } else {
+                                  setSelectedTopicIds(selectedTopicIds.filter((id) => id !== topic.id))
+                                }
+                              }}
+                              aria-label={`Select topic ${topic.titleEn}`}
+                              className="size-3.5 mx-auto"
+                            />
+                          </TableCell>
+
+                          <TableCell>
+                            <span className="inline-flex size-7 rounded-lg bg-primary/10 text-primary font-mono font-bold text-xs items-center justify-center">
+                              {topic.number < 10 ? `0${topic.number}` : topic.number}
+                            </span>
+                          </TableCell>
+
+                          <TableCell>
+                            <div className="font-bold text-xs text-foreground group-hover:text-primary transition-colors leading-snug">
+                              {topic.titleEn}
+                            </div>
+                            {topic.titleEs && topic.titleEs !== topic.titleEn && (
+                              <div className="text-[11px] text-muted-foreground italic truncate max-w-md mt-0.5">
+                                {topic.titleEs}
+                              </div>
+                            )}
+                          </TableCell>
+
+                          <TableCell>
+                            <span className="text-xs text-foreground font-medium">
+                              {topic.trade || "General Contractor"}
+                            </span>
+                          </TableCell>
+
+                          <TableCell>
+                            {assigned.length === 0 ? (
+                              <Badge variant="outline" className="text-[10px] gap-1 text-muted-foreground">
+                                <Globe className="size-2.5" /> Global (All)
+                              </Badge>
+                            ) : (
+                              <div className="flex flex-wrap gap-1 max-w-[200px]">
+                                {assigned.slice(0, 2).map((comp) => (
+                                  <Badge
+                                    key={comp}
+                                    variant="outline"
+                                    className="text-[10px] bg-primary/5 text-primary border-primary/25 truncate max-w-[175px]"
+                                    title={comp}
+                                  >
+                                    {comp}
+                                  </Badge>
+                                ))}
+                                {assigned.length > 2 && (
+                                  <Badge variant="secondary" className="text-[10px]">
+                                    +{assigned.length - 2}
+                                  </Badge>
+                                )}
+                              </div>
+                            )}
+                          </TableCell>
+
+                          <TableCell>
+                            <div className="flex flex-col gap-0.5">
+                              <span className="font-mono text-[10.5px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-md w-fit">
+                                {topic.oshaStandard?.split("(")[0]?.trim() || "OSHA 1926"}
+                              </span>
+                              <span className="text-[10px] text-muted-foreground font-mono">
+                                {words} words • {topic.durationMinutes || 15}m
+                              </span>
+                            </div>
+                          </TableCell>
+
+                          <TableCell onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={(e) => handleToggleStatus(topic.id, topic.status, e)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold transition-all cursor-pointer border ${
+                                topic.status !== "inactive"
+                                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25"
+                                  : "bg-muted/70 text-muted-foreground border-border/80 hover:bg-muted"
+                              }`}
+                            >
+                              <span
+                                className={`size-1.5 rounded-full ${
+                                  topic.status !== "inactive" ? "bg-emerald-500" : "bg-muted-foreground/60"
+                                }`}
+                              />
+                              <span>{topic.status !== "inactive" ? "Active" : "Inactive"}</span>
+                            </button>
+                          </TableCell>
+
+                          <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                            <div className="flex items-center justify-end">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    className="size-7 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted"
+                                  >
+                                    <MoreVertical className="size-4" />
+                                    <span className="sr-only">Open Actions Menu</span>
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-44 text-xs rounded-xl p-1 shadow-lg border-border">
+                                  <DropdownMenuItem
+                                    onClick={() => handleOpenView(topic)}
+                                    className="flex items-center gap-2 cursor-pointer font-medium py-1.5"
+                                  >
+                                    <Eye className="size-3.5 text-muted-foreground" />
+                                    <span>View Details</span>
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={(e) => handleOpenEdit(topic, e)}
+                                    className="flex items-center gap-2 cursor-pointer font-medium text-primary py-1.5"
+                                  >
+                                    <Edit2 className="size-3.5" />
+                                    <span>Edit / Assign</span>
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={(e) => handleToggleStatus(topic.id, topic.status, e)}
+                                    className="flex items-center gap-2 cursor-pointer font-medium text-foreground py-1.5"
+                                  >
+                                    {topic.status !== "inactive" ? (
+                                      <>
+                                        <XCircle className="size-3.5 text-muted-foreground" />
+                                        <span>Set Inactive</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <CheckCircle2 className="size-3.5 text-emerald-600" />
+                                        <span>Set Active</span>
+                                      </>
+                                    )}
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator className="my-1" />
+                                  <DropdownMenuItem
+                                    onClick={(e) => handleDeleteTopic(topic.id, topic.titleEn, e)}
+                                    className="flex items-center gap-2 cursor-pointer font-medium text-destructive focus:text-destructive py-1.5"
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                    <span>Delete</span>
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <DataTablePagination
+                currentPage={currentPage}
+                pageSize={pageSize}
+                totalItems={filteredTopics.length}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size)
+                  setCurrentPage(1)
+                }}
+                pageSizeOptions={[25, 50, 100]}
+                itemLabel="topics"
+              />
             </div>
           ) : (
-            /* CARD GRID VIEW FOR CURRICULUM LIBRARY */
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredTopics.map((topic) => (
-                <Card
-                  key={topic.id}
-                  onClick={() => handleOpenView(topic)}
-                  className="group border-border/80 bg-card hover:border-primary/40 hover:shadow-xs transition-all flex flex-col justify-between cursor-pointer"
-                >
-                  <CardHeader className="pb-3 space-y-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <Badge variant="outline" className="text-[10px] font-bold bg-primary/10 text-primary border-primary/20">
-                        Topic #{topic.number} (1 of {topics.length || 26})
-                      </Badge>
-                      <button
-                        type="button"
-                        onClick={(e) => handleToggleStatus(topic.id, topic.status, e)}
-                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold transition-all cursor-pointer border ${
-                          topic.status !== "inactive"
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25 hover:bg-emerald-500/25"
-                            : "bg-muted/70 text-muted-foreground border-border/80 hover:bg-muted"
-                        }`}
-                        title={`Click to set ${topic.status !== "inactive" ? "Inactive" : "Active"}`}
-                      >
-                        <span
-                          className={`size-1.5 rounded-full ${
-                            topic.status !== "inactive" ? "bg-emerald-500" : "bg-muted-foreground/60"
-                          }`}
-                        />
-                        <span>{topic.status !== "inactive" ? "Active" : "Inactive"}</span>
-                      </button>
-                    </div>
-
-                    <CardTitle className="text-sm font-bold text-foreground group-hover:text-primary transition-colors leading-snug">
-                      {topic.titleEn}
-                    </CardTitle>
-
-                    {topic.titleEs && (
-                      <p className="text-[11px] text-muted-foreground italic truncate">
-                        {topic.titleEs}
-                      </p>
-                    )}
-
-                    <div className="flex items-center gap-2 pt-1 border-t border-border/50 text-[10.5px] text-muted-foreground">
-                      <span className="font-mono text-primary bg-primary/10 px-1.5 py-0.5 rounded font-semibold">
-                        {topic.oshaStandard?.split("(")[0]?.trim() || "OSHA Standard"}
-                      </span>
-                      <span>•</span>
-                      <span>{topic.trade}</span>
-                      <span>•</span>
-                      <span>{topic.durationMinutes || 15} min</span>
-                    </div>
-                  </CardHeader>
-
-                  <CardFooter className="pt-2 border-t border-border/60 flex items-center justify-between" onClick={(e) => e.stopPropagation()}>
-                    <Button
-                      variant="ghost"
-                      size="xs"
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {paginatedTopics.map((topic) => {
+                  const assigned = topic.assignedCompanies || []
+                  return (
+                    <Card
+                      key={topic.id}
                       onClick={() => handleOpenView(topic)}
-                      className="text-xs text-muted-foreground hover:text-foreground gap-1 h-7"
+                      className="group border-border/80 bg-card hover:border-primary/40 hover:shadow-xs transition-all flex flex-col justify-between cursor-pointer"
                     >
-                      <Eye className="size-3" /> View
-                    </Button>
+                      <CardHeader className="pb-3 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <Badge variant="outline" className="text-[10px] font-bold bg-primary/10 text-primary border-primary/20">
+                            Topic #{topic.number}
+                          </Badge>
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleStatus(topic.id, topic.status, e)}
+                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[9.5px] font-mono font-bold transition-all cursor-pointer border ${
+                              topic.status !== "inactive"
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25 hover:bg-emerald-500/25"
+                                : "bg-muted/70 text-muted-foreground border-border/80 hover:bg-muted"
+                            }`}
+                          >
+                            <span
+                              className={`size-1.5 rounded-full ${
+                                topic.status !== "inactive" ? "bg-emerald-500" : "bg-muted-foreground/60"
+                              }`}
+                            />
+                            <span>{topic.status !== "inactive" ? "Active" : "Inactive"}</span>
+                          </button>
+                        </div>
 
-                    <div className="flex items-center gap-1">
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        onClick={(e) => handleOpenEdit(topic, e)}
-                        className="text-xs border-primary/30 text-primary hover:bg-primary/10 h-7 px-2 gap-1"
-                      >
-                        <Edit2 className="size-3" /> Edit
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        onClick={(e) => handleDeleteTopic(topic.id, topic.titleEn, e)}
-                        className="text-xs border-destructive/30 text-destructive hover:bg-destructive/10 h-7 px-2"
-                      >
-                        <Trash2 className="size-3" />
-                      </Button>
-                    </div>
-                  </CardFooter>
-                </Card>
-              ))}
+                        <CardTitle className="text-sm font-bold text-foreground group-hover:text-primary transition-colors leading-snug">
+                          {topic.titleEn}
+                        </CardTitle>
+
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/50 text-[10.5px] text-muted-foreground">
+                          <span className="font-mono text-primary bg-primary/10 px-1.5 py-0.5 rounded font-semibold">
+                            {topic.oshaStandard?.split("(")[0]?.trim() || "OSHA"}
+                          </span>
+                          <span>•</span>
+                          <span>{topic.trade}</span>
+                          <span>•</span>
+                          <span>{assigned.length === 0 ? "Global" : `${assigned.length} Co.`}</span>
+                        </div>
+                      </CardHeader>
+
+                      <CardFooter className="pt-2 border-t border-border/60 flex items-center justify-between" onClick={(e) => e.stopPropagation()}>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => handleOpenView(topic)}
+                          className="text-xs text-muted-foreground hover:text-foreground gap-1 h-7"
+                        >
+                          <Eye className="size-3" /> View
+                        </Button>
+
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            onClick={(e) => handleOpenEdit(topic, e)}
+                            className="text-xs border-primary/30 text-primary hover:bg-primary/10 h-7 px-2 gap-1"
+                          >
+                            <Edit2 className="size-3" /> Edit
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            onClick={(e) => handleDeleteTopic(topic.id, topic.titleEn, e)}
+                            className="text-xs border-destructive/30 text-destructive hover:bg-destructive/10 h-7 px-2"
+                          >
+                            <Trash2 className="size-3" />
+                          </Button>
+                        </div>
+                      </CardFooter>
+                    </Card>
+                  )
+                })}
+              </div>
+
+              <DataTablePagination
+                currentPage={currentPage}
+                pageSize={pageSize}
+                totalItems={filteredTopics.length}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size)
+                  setCurrentPage(1)
+                }}
+                pageSizeOptions={[12, 24, 48]}
+                itemLabel="topics"
+              />
             </div>
           )}
         </div>
       ) : (
-        /* ========================================================================= */
-        /* TAB 2: SIGNED FIELD ROSTERS (DEFAULT TABLE VIEW + CARD VIEW)              */
-        /* ========================================================================= */
+        /* TAB 2: SIGNED FIELD ROSTERS */
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="relative flex-1 max-w-md">
@@ -708,7 +986,6 @@ export function ToolboxTalksView({
                 Showing <strong className="text-foreground">{filteredSubmissions.length}</strong> signed records
               </div>
 
-              {/* View Mode Toggle */}
               <div className="inline-flex rounded-xl border border-border bg-muted/60 p-0.5 text-xs">
                 <button
                   type="button"
@@ -718,7 +995,6 @@ export function ToolboxTalksView({
                       ? "bg-card text-foreground shadow-xs border border-border/80"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
-                  title="Table View (Default)"
                 >
                   <List className="size-3.5" />
                   <span>Table View</span>
@@ -731,7 +1007,6 @@ export function ToolboxTalksView({
                       ? "bg-card text-foreground shadow-xs border border-border/80"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
-                  title="Card Grid View"
                 >
                   <LayoutGrid className="size-3.5" />
                   <span>Card View</span>
@@ -751,7 +1026,6 @@ export function ToolboxTalksView({
               </p>
             </div>
           ) : rostersViewMode === "table" ? (
-            /* DEFAULT TABLE VIEW FOR SIGNED FIELD ROSTERS */
             <div className="rounded-2xl border border-border/80 bg-card overflow-hidden shadow-2xs">
               <Table>
                 <TableHeader className="bg-muted/40">
@@ -776,8 +1050,8 @@ export function ToolboxTalksView({
                       />
                     </TableHead>
                     <TableHead className="w-[85px] font-bold">Topic #</TableHead>
-                    <TableHead className="font-bold">Topic & Module Title</TableHead>
-                    <TableHead className="font-bold">Jobsite & Project</TableHead>
+                    <TableHead className="font-bold">Topic &amp; Module Title</TableHead>
+                    <TableHead className="font-bold">Jobsite &amp; Project</TableHead>
                     <TableHead className="font-bold">Foreman / Lead</TableHead>
                     <TableHead className="font-bold">Attending Crew</TableHead>
                     <TableHead className="font-bold">Timestamp</TableHead>
@@ -799,11 +1073,7 @@ export function ToolboxTalksView({
                           selectedRosterIds.includes(sub.id) ? "bg-primary/5" : ""
                         }`}
                       >
-                        {/* Checkbox */}
-                        <TableCell
-                          className="w-9 px-2 py-2 text-center"
-                          onClick={(e) => e.stopPropagation()}
-                        >
+                        <TableCell className="w-9 px-2 py-2 text-center" onClick={(e) => e.stopPropagation()}>
                           <Checkbox
                             checked={selectedRosterIds.includes(sub.id)}
                             onCheckedChange={(checked) => {
@@ -825,31 +1095,25 @@ export function ToolboxTalksView({
                             {sub.data?.topicNumber ? `Topic #${sub.data.topicNumber}` : "#17"}
                           </Badge>
                         </TableCell>
-
                         <TableCell>
-                          <div className="font-bold text-xs text-foreground leading-snug">
-                            {sub.title}
-                          </div>
+                          <div className="font-bold text-xs text-foreground leading-snug">{sub.title}</div>
                           {sub.data?.notes && (
                             <div className="text-[10.5px] text-muted-foreground italic truncate max-w-xs mt-0.5">
                               "{sub.data.notes}"
                             </div>
                           )}
                         </TableCell>
-
                         <TableCell>
                           <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
                             <Building2 className="size-3.5 text-primary shrink-0" />
                             <span className="truncate max-w-[180px]">{sub.jobSiteName || "Jobsite"}</span>
                           </div>
                         </TableCell>
-
                         <TableCell>
                           <span className="text-xs font-semibold text-foreground">
                             {sub.foremanName || "Site Foreman"}
                           </span>
                         </TableCell>
-
                         <TableCell>
                           <div className="flex items-center gap-1.5">
                             <Badge variant="secondary" className="text-[10px] font-bold px-1.5 py-0 h-4.5 shrink-0">
@@ -863,45 +1127,31 @@ export function ToolboxTalksView({
                             )}
                           </div>
                         </TableCell>
-
                         <TableCell>
                           <span className="text-[11px] font-mono text-muted-foreground whitespace-nowrap">
                             {loggedTimestamp}
                           </span>
                         </TableCell>
-
                         <TableCell className="text-center">
-                          <span
-                            title="Audit Status: Signed & Verified (Compliant)"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-full whitespace-nowrap"
-                          >
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-full whitespace-nowrap">
                             <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                             <span>Verified</span>
                           </span>
                         </TableCell>
-
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end">
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="size-8 text-muted-foreground hover:text-foreground cursor-pointer"
-                                >
+                                <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-foreground cursor-pointer">
                                   <MoreVertical className="size-4" />
                                   <span className="sr-only">Actions</span>
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end" className="w-44">
-                                <DropdownMenuItem
-                                  onClick={() => onSelectSubmission(sub)}
-                                  className="cursor-pointer gap-2 text-xs"
-                                >
+                                <DropdownMenuItem onClick={() => onSelectSubmission(sub)} className="cursor-pointer gap-2 text-xs">
                                   <Eye className="size-3.5 text-muted-foreground" />
                                   <span>View Audit Details</span>
                                 </DropdownMenuItem>
-
                                 {documentUrl ? (
                                   <DropdownMenuItem asChild>
                                     <a
@@ -934,7 +1184,6 @@ export function ToolboxTalksView({
               </Table>
             </div>
           ) : (
-            /* CARD GRID VIEW FOR SIGNED FIELD ROSTERS */
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredSubmissions.map((sub) => {
                 const attendees: string[] = sub.data?.attendees || []
@@ -943,24 +1192,17 @@ export function ToolboxTalksView({
                 const documentUrl = sub.data?.documentUrl
 
                 return (
-                  <Card
-                    key={sub.id}
-                    className="group border-border/80 bg-card hover:border-primary/40 hover:shadow-xs transition-all flex flex-col justify-between"
-                  >
+                  <Card key={sub.id} className="group border-border/80 bg-card hover:border-primary/40 hover:shadow-xs transition-all flex flex-col justify-between">
                     <CardHeader className="pb-3 space-y-2">
                       <div className="flex items-start justify-between gap-2">
                         <Badge variant="outline" className="text-[10px] font-bold bg-primary/10 text-primary border-primary/20">
                           {sub.data?.topicNumber ? `Topic #${sub.data.topicNumber}` : "Safety Talk"}
                         </Badge>
                         <Badge variant="outline" className="text-[10px] font-mono text-emerald-700 bg-emerald-500/10 border-emerald-500/25 gap-1">
-                          <CheckCircle2 className="size-3" /> Signed & Verified
+                          <CheckCircle2 className="size-3" /> Signed &amp; Verified
                         </Badge>
                       </div>
-
-                      <CardTitle className="text-sm font-bold text-foreground leading-snug">
-                        {sub.title}
-                      </CardTitle>
-
+                      <CardTitle className="text-sm font-bold text-foreground leading-snug">{sub.title}</CardTitle>
                       <div className="space-y-1 text-xs text-muted-foreground">
                         <div className="flex items-center gap-1.5 font-medium text-foreground">
                           <Building2 className="size-3.5 text-primary shrink-0" />
@@ -972,7 +1214,6 @@ export function ToolboxTalksView({
                         </div>
                       </div>
                     </CardHeader>
-
                     <CardContent className="space-y-3 pt-0">
                       <div className="rounded-xl bg-muted/40 p-2.5 border border-border/60 space-y-1.5">
                         <div className="flex items-center justify-between text-[11px]">
@@ -983,14 +1224,10 @@ export function ToolboxTalksView({
                             {attendeesCount} Workers
                           </Badge>
                         </div>
-
                         {attendees.length > 0 ? (
                           <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto pt-0.5">
                             {attendees.map((name, i) => (
-                              <span
-                                key={i}
-                                className="text-[10px] bg-background border border-border/70 px-1.5 py-0.5 rounded-md font-medium text-foreground"
-                              >
+                              <span key={i} className="text-[10px] bg-background border border-border/70 px-1.5 py-0.5 rounded-md font-medium text-foreground">
                                 {name}
                               </span>
                             ))}
@@ -999,24 +1236,11 @@ export function ToolboxTalksView({
                           <p className="text-[10px] text-muted-foreground italic">No individual worker names recorded.</p>
                         )}
                       </div>
-
-                      {sub.data?.notes && (
-                        <p className="text-[11px] text-muted-foreground bg-muted/20 p-2 rounded-lg border border-border/40 italic line-clamp-2">
-                          "{sub.data.notes}"
-                        </p>
-                      )}
                     </CardContent>
-
                     <CardFooter className="pt-2 border-t border-border/60 flex items-center justify-between gap-2">
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => onSelectSubmission(sub)}
-                        className="text-xs text-muted-foreground hover:text-foreground gap-1"
-                      >
+                      <Button variant="ghost" size="xs" onClick={() => onSelectSubmission(sub)} className="text-xs text-muted-foreground hover:text-foreground gap-1">
                         <Eye className="size-3.5" /> Details
                       </Button>
-
                       {documentUrl ? (
                         <a
                           href={documentUrl}
@@ -1028,12 +1252,7 @@ export function ToolboxTalksView({
                           View Signed Report
                         </a>
                       ) : (
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          onClick={() => onSelectSubmission(sub)}
-                          className="text-xs gap-1 border-primary/30 text-primary"
-                        >
+                        <Button variant="outline" size="xs" onClick={() => onSelectSubmission(sub)} className="text-xs gap-1 border-primary/30 text-primary">
                           <Download className="size-3" /> Report
                         </Button>
                       )}
@@ -1046,35 +1265,28 @@ export function ToolboxTalksView({
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* 1. VIEW TOPIC DETAILS SHEET (Row Click Slide-Over Drawer)                 */}
-      {/* ========================================================================= */}
+      {/* 1. VIEW TOPIC DETAILS SHEET */}
       <Sheet open={isViewSheetOpen} onOpenChange={setIsViewSheetOpen}>
-        <SheetContent side="right" className="sm:max-w-lg w-full flex flex-col p-0">
+        <SheetContent side="right" className="sm:max-w-xl w-full flex flex-col p-0">
           {viewingTopic && (
             <>
               <SheetHeader className="p-6 pb-4 border-b border-border/60">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
                       <Badge variant="default" className="text-[10px]">
-                        Topic #{viewingTopic.number} (1 of {topics.length || 26})
+                        Topic #{viewingTopic.number} ({topics.length} total)
                       </Badge>
                       <button
                         type="button"
                         onClick={(e) => handleToggleStatus(viewingTopic.id, viewingTopic.status, e)}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold transition-all cursor-pointer border ${
                           viewingTopic.status !== "inactive"
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25"
-                            : "bg-muted/70 text-muted-foreground border-border/80 hover:bg-muted"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                            : "bg-muted/70 text-muted-foreground border-border/80"
                         }`}
-                        title={`Click to set ${viewingTopic.status !== "inactive" ? "Inactive" : "Active"}`}
                       >
-                        <span
-                          className={`size-1.5 rounded-full ${
-                            viewingTopic.status !== "inactive" ? "bg-emerald-500" : "bg-muted-foreground/60"
-                          }`}
-                        />
+                        <span className={`size-1.5 rounded-full ${viewingTopic.status !== "inactive" ? "bg-emerald-500" : "bg-muted-foreground/60"}`} />
                         <span>{viewingTopic.status !== "inactive" ? "Active" : "Inactive"}</span>
                       </button>
                       <span className="text-xs font-mono text-muted-foreground">
@@ -1085,13 +1297,14 @@ export function ToolboxTalksView({
                       {drawerLang === "es" ? viewingTopic.titleEs : viewingTopic.titleEn}
                     </SheetTitle>
                     <SheetDescription className="text-xs text-muted-foreground mt-0.5">
-                      15-Minute Mandatory Weekly Safety Briefing • {viewingTopic.trade}
+                      {viewingTopic.durationMinutes || 15}-Min Safety Briefing • {viewingTopic.trade} •{" "}
+                      {countSectionsWords(getEffectiveSections(viewingTopic))} words
                     </SheetDescription>
                   </div>
 
-                  {/* Language Switcher */}
                   <div className="inline-flex rounded-lg border border-border bg-muted p-0.5 text-xs shrink-0">
                     <button
+                      type="button"
                       onClick={() => setDrawerLang("en")}
                       className={`px-2 py-0.5 rounded font-bold transition-all ${
                         drawerLang === "en" ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground"
@@ -1100,6 +1313,7 @@ export function ToolboxTalksView({
                       EN
                     </button>
                     <button
+                      type="button"
                       onClick={() => setDrawerLang("es")}
                       className={`px-2 py-0.5 rounded font-bold transition-all ${
                         drawerLang === "es" ? "bg-card text-foreground shadow-2xs" : "text-muted-foreground"
@@ -1112,58 +1326,35 @@ export function ToolboxTalksView({
               </SheetHeader>
 
               <div className="flex-1 overflow-y-auto p-6 space-y-4 text-xs">
-                {/* Key Hazards */}
-                {viewingTopic.keyHazards && viewingTopic.keyHazards.length > 0 && (
-                  <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 space-y-1.5 text-xs text-amber-950 dark:text-amber-200">
-                    <span className="font-bold flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
-                      <AlertCircle className="size-4" /> Key Hazards Identified:
-                    </span>
-                    <ul className="list-disc list-inside space-y-1 pl-1 text-[11.5px] opacity-90">
-                      {viewingTopic.keyHazards.map((h, i) => (
-                        <li key={i}>{h}</li>
+                <div className="p-3 rounded-xl border border-border/70 bg-muted/20 space-y-1.5">
+                  <div className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Assigned Companies
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {!viewingTopic.assignedCompanies?.length ? (
+                      <Badge variant="outline" className="text-[10.5px] gap-1">
+                        <Globe className="size-3" /> Global (Visible to All Companies)
+                      </Badge>
+                    ) : (
+                      viewingTopic.assignedCompanies.map((c) => (
+                        <Badge key={c} variant="outline" className="text-[10.5px] bg-primary/5 text-primary border-primary/25">
+                          {c}
+                        </Badge>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                {getEffectiveSections(viewingTopic).map((sec, idx) => (
+                  <div key={idx} className="rounded-xl border border-border/70 bg-card p-3.5 space-y-1.5">
+                    <h5 className="text-xs font-bold text-foreground">{sec.heading}</h5>
+                    <ul className="list-disc list-inside space-y-1 text-xs text-muted-foreground leading-relaxed">
+                      {sec.bullets.map((b, bIdx) => (
+                        <li key={bIdx} className="text-foreground/90">{b}</li>
                       ))}
                     </ul>
                   </div>
-                )}
-
-                {/* Discussion Agenda */}
-                <div className="space-y-2">
-                  <h5 className="text-xs font-bold text-foreground uppercase tracking-wider">
-                    Meeting Discussion Agenda & Talking Points:
-                  </h5>
-                  {viewingTopic.discussionPoints && viewingTopic.discussionPoints.length > 0 ? (
-                    viewingTopic.discussionPoints.map((point, index) => (
-                      <div
-                        key={index}
-                        className="p-3 rounded-xl border border-border/70 bg-muted/20 text-xs leading-relaxed text-foreground"
-                      >
-                        {point}
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-xs text-muted-foreground">General site hazard mitigation and equipment safety review.</p>
-                  )}
-                </div>
-
-                {/* Immediate Action Items */}
-                {viewingTopic.recommendedActionItems && viewingTopic.recommendedActionItems.length > 0 && (
-                  <div className="space-y-2 pt-1">
-                    <h5 className="text-xs font-bold text-foreground uppercase tracking-wider">
-                      Required Crew Action Items:
-                    </h5>
-                    <div className="space-y-1.5">
-                      {viewingTopic.recommendedActionItems.map((act, i) => (
-                        <div
-                          key={i}
-                          className="flex items-center gap-2 p-2 rounded-lg bg-background border border-border/60 text-xs text-muted-foreground"
-                        >
-                          <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0" />
-                          <span>{act}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                ))}
               </div>
 
               <SheetFooter className="p-4 border-t border-border/60 flex sm:flex-row items-center justify-between gap-2 bg-muted/20">
@@ -1175,14 +1366,8 @@ export function ToolboxTalksView({
                 >
                   <Trash2 className="size-3.5 mr-1" /> Delete
                 </Button>
-
                 <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setIsViewSheetOpen(false)}
-                    className="text-xs rounded-xl"
-                  >
+                  <Button variant="outline" size="sm" onClick={() => setIsViewSheetOpen(false)} className="text-xs rounded-xl">
                     Close
                   </Button>
                   <Button
@@ -1190,7 +1375,7 @@ export function ToolboxTalksView({
                     onClick={() => handleOpenEdit(viewingTopic)}
                     className="text-xs bg-primary text-white font-bold gap-1 rounded-xl shadow-xs"
                   >
-                    <Edit2 className="size-3.5" /> Edit Topic
+                    <Edit2 className="size-3.5" /> Edit / Assign
                   </Button>
                 </div>
               </SheetFooter>
@@ -1199,18 +1384,18 @@ export function ToolboxTalksView({
         </SheetContent>
       </Sheet>
 
-      {/* ========================================================================= */}
-      {/* 2. EDIT TOPIC SHEET (Right Slide-Over Drawer)                             */}
-      {/* ========================================================================= */}
-      <Sheet open={isEditSheetOpen} onOpenChange={setIsEditSheetOpen}>
+      {/* 2. SHARED ADD / EDIT TOPIC SHEET */}
+      <Sheet open={formMode !== null} onOpenChange={(open) => !open && setFormMode(null)}>
         <SheetContent side="right" className="sm:max-w-xl md:max-w-2xl w-full flex flex-col p-0">
           <SheetHeader className="p-6 pb-4 border-b border-border/60">
             <div className="flex items-center gap-2 text-primary">
-              <Edit2 className="size-4" />
-              <SheetTitle className="text-base font-bold">Edit Topic #{formNumber}</SheetTitle>
+              {formMode === "edit" ? <Edit2 className="size-4" /> : <Plus className="size-4" />}
+              <SheetTitle className="text-base font-bold">
+                {formMode === "edit" ? `Edit Topic #${formState.number}` : "Add New Safety Topic"}
+              </SheetTitle>
             </div>
             <SheetDescription className="text-xs text-muted-foreground">
-              Modify OSHA topic content, discussion points and action items in Supabase.
+              Configure trade, company assignments, and structured bullet-point content in Supabase.
             </SheetDescription>
           </SheetHeader>
 
@@ -1218,217 +1403,173 @@ export function ToolboxTalksView({
             <div className="grid grid-cols-3 gap-4">
               <div>
                 <label className="font-bold text-foreground text-xs block mb-1.5">Topic Number:</label>
-                <Input type="number" value={formNumber} onChange={e => setFormNumber(Number(e.target.value))} className="h-10 text-xs rounded-xl" />
-              </div>
-              <div>
-                <label className="font-bold text-foreground text-xs block mb-1.5">Status:</label>
-                <select
-                  value={formStatus}
-                  onChange={e => setFormStatus(e.target.value as "active" | "inactive")}
-                  className="w-full h-10 px-3 rounded-xl border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                >
-                  <option value="active">Active (Visible)</option>
-                  <option value="inactive">Inactive (Hidden)</option>
-                </select>
-              </div>
-              <div>
-                <label className="font-bold text-foreground text-xs block mb-1.5">Duration (Minutes):</label>
-                <Input type="number" value={formDuration} onChange={e => setFormDuration(Number(e.target.value))} className="h-10 text-xs rounded-xl" />
-              </div>
-            </div>
-
-            <div>
-              <label className="font-bold text-foreground text-xs block mb-1.5">Topic Title:</label>
-              <Input value={formTitleEn} onChange={e => setFormTitleEn(e.target.value)} className="h-10 text-xs rounded-xl font-medium" />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="font-bold text-foreground text-xs block mb-1.5">OSHA Standard:</label>
-                <Input value={formOsha} onChange={e => setFormOsha(e.target.value)} className="h-10 text-xs rounded-xl font-mono" />
-              </div>
-              <div>
-                <label className="font-bold text-foreground text-xs block mb-1.5">Trade Division:</label>
-                <Input value={formTrade} onChange={e => setFormTrade(e.target.value)} className="h-10 text-xs rounded-xl font-medium" />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="font-bold text-foreground text-xs">Key Hazards Identified:</label>
-                <span className="text-[11px] text-muted-foreground">1 hazard per line</span>
-              </div>
-              <textarea
-                value={formHazards}
-                onChange={e => setFormHazards(e.target.value)}
-                rows={4}
-                className="w-full rounded-2xl border border-input bg-background/50 p-3.5 text-xs font-normal leading-relaxed focus:bg-background focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-y shadow-2xs"
-                placeholder="Inhaling crystalline silica dust during cutting..."
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="font-bold text-foreground text-xs">Meeting Discussion Agenda & Talking Points:</label>
-                <span className="text-[11px] text-muted-foreground">1 point per line</span>
-              </div>
-              <textarea
-                value={formDiscussion}
-                onChange={e => setFormDiscussion(e.target.value)}
-                rows={6}
-                className="w-full rounded-2xl border border-input bg-background/50 p-3.5 text-xs font-normal leading-relaxed focus:bg-background focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-y shadow-2xs"
-                placeholder="1. Table 1 Engineering Controls: Always connect shroud to HEPA-filtered vacuum..."
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="font-bold text-foreground text-xs">Required Crew Action Items:</label>
-                <span className="text-[11px] text-muted-foreground">1 action per line</span>
-              </div>
-              <textarea
-                value={formActions}
-                onChange={e => setFormActions(e.target.value)}
-                rows={4}
-                className="w-full rounded-2xl border border-input bg-background/50 p-3.5 text-xs font-normal leading-relaxed focus:bg-background focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-y shadow-2xs"
-                placeholder="Verify water supply lines for saws are charged and ready..."
-              />
-            </div>
-          </div>
-
-          <SheetFooter className="p-4 border-t border-border/60 flex sm:flex-row items-center justify-end gap-2 bg-muted/20">
-            <Button variant="outline" size="sm" onClick={() => setIsEditSheetOpen(false)} className="text-xs rounded-xl h-9 px-4">
-              Cancel
-            </Button>
-            <Button size="sm" onClick={handleSaveEdit} disabled={isSaving} className="text-xs bg-primary text-white font-bold gap-1.5 rounded-xl shadow-xs h-9 px-4">
-              {isSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
-              Save Changes to Supabase
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
-
-      {/* ========================================================================= */}
-      {/* 3. ADD TOPIC SHEET (Right Slide-Over Drawer)                               */}
-      {/* ========================================================================= */}
-      
-      
-
-      <Sheet open={isAddSheetOpen} onOpenChange={setIsAddSheetOpen}>
-        <SheetContent side="right" className="sm:max-w-xl md:max-w-2xl w-full flex flex-col p-0">
-          <SheetHeader className="p-6 pb-4 border-b border-border/60">
-            <div className="flex items-center gap-2 text-primary">
-              <Plus className="size-4" />
-              <SheetTitle className="text-base font-bold">Add New Safety Topic</SheetTitle>
-            </div>
-            <SheetDescription className="text-xs text-muted-foreground">
-              Create a new weekly OSHA safety topic that syncs to foremen mobile devices.
-            </SheetDescription>
-          </SheetHeader>
-
-          <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
-            <div className="grid grid-cols-3 gap-4">
-              <div>
-                <label className="font-bold text-foreground text-xs block mb-1.5">Topic Number:</label>
-                <Input type="number" value={formNumber} onChange={e => setFormNumber(Number(e.target.value))} className="h-10 text-xs rounded-xl" />
-              </div>
-              <div>
-                <label className="font-bold text-foreground text-xs block mb-1.5">Status:</label>
-                <select
-                  value={formStatus}
-                  onChange={e => setFormStatus(e.target.value as "active" | "inactive")}
-                  className="w-full h-10 px-3 rounded-xl border border-input bg-background text-xs font-semibold focus:ring-2 focus:ring-primary/20 focus:border-primary"
-                >
-                  <option value="active">Active (Visible)</option>
-                  <option value="inactive">Inactive (Hidden)</option>
-                </select>
-              </div>
-              <div>
-                <label className="font-bold text-foreground text-xs block mb-1.5">Duration (Minutes):</label>
-                <Input type="number" value={formDuration} onChange={e => setFormDuration(Number(e.target.value))} className="h-10 text-xs rounded-xl" />
-              </div>
-            </div>
-
-            <div>
-              <label className="font-bold text-foreground text-xs block mb-1.5">Topic Title:</label>
-              <Input
-                placeholder="e.g. Scaffolding Load Capacity & Fall Hazards"
-                value={formTitleEn}
-                onChange={e => setFormTitleEn(e.target.value)}
-                className="h-10 text-xs rounded-xl font-medium"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="font-bold text-foreground text-xs block mb-1.5">OSHA Standard:</label>
                 <Input
-                  placeholder="29 CFR 1926.451"
-                  value={formOsha}
-                  onChange={e => setFormOsha(e.target.value)}
-                  className="h-10 text-xs rounded-xl font-mono"
+                  type="number"
+                  value={formState.number}
+                  onChange={(e) => setFormState((p) => ({ ...p, number: Number(e.target.value) }))}
+                  className="h-10 text-xs rounded-xl"
                 />
               </div>
               <div>
-                <label className="font-bold text-foreground text-xs block mb-1.5">Trade Division:</label>
-                <Input value={formTrade} onChange={e => setFormTrade(e.target.value)} className="h-10 text-xs rounded-xl font-medium" />
+                <label className="font-bold text-foreground text-xs block mb-1.5">Status:</label>
+                <select
+                  value={formState.status}
+                  onChange={(e) =>
+                    setFormState((p) => ({ ...p, status: e.target.value as "active" | "inactive" }))
+                  }
+                  className="w-full h-10 px-3 rounded-xl border border-input bg-background text-xs font-semibold"
+                >
+                  <option value="active">Active (Visible)</option>
+                  <option value="inactive">Inactive (Hidden)</option>
+                </select>
+              </div>
+              <div>
+                <label className="font-bold text-foreground text-xs block mb-1.5">Duration (Min):</label>
+                <Input
+                  type="number"
+                  value={formState.durationMinutes}
+                  onChange={(e) =>
+                    setFormState((p) => ({ ...p, durationMinutes: Number(e.target.value) }))
+                  }
+                  className="h-10 text-xs rounded-xl"
+                />
               </div>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="font-bold text-foreground text-xs">Key Hazards Identified:</label>
-                <span className="text-[11px] text-muted-foreground">1 hazard per line</span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="font-bold text-foreground text-xs block mb-1.5">Topic Title (EN):</label>
+                <Input
+                  placeholder="e.g. Cement Burn Prevention"
+                  value={formState.titleEn}
+                  onChange={(e) => setFormState((p) => ({ ...p, titleEn: e.target.value }))}
+                  className="h-10 text-xs rounded-xl font-medium"
+                />
               </div>
-              <textarea
-                placeholder="Plank slippage&#10;Overloading top scaffold frame"
-                value={formHazards}
-                onChange={e => setFormHazards(e.target.value)}
-                rows={4}
-                className="w-full rounded-2xl border border-input bg-background/50 p-3.5 text-xs font-normal leading-relaxed focus:bg-background focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-y shadow-2xs"
-              />
+              <div>
+                <label className="font-bold text-foreground text-xs block mb-1.5">Topic Title (ES):</label>
+                <Input
+                  placeholder="Optional Spanish title"
+                  value={formState.titleEs}
+                  onChange={(e) => setFormState((p) => ({ ...p, titleEs: e.target.value }))}
+                  className="h-10 text-xs rounded-xl font-medium"
+                />
+              </div>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="font-bold text-foreground text-xs">Meeting Discussion Agenda & Talking Points:</label>
-                <span className="text-[11px] text-muted-foreground">1 point per line</span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="font-bold text-foreground text-xs block mb-1.5">Trade Division (21 Trades):</label>
+                <select
+                  value={formState.trade}
+                  onChange={(e) => setFormState((p) => ({ ...p, trade: e.target.value }))}
+                  className="w-full h-10 px-3 rounded-xl border border-input bg-background text-xs font-medium"
+                >
+                  {availableTrades.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <textarea
-                placeholder="Check yellow/green tag before climbing&#10;Maintain 3-point contact on access ladders"
-                value={formDiscussion}
-                onChange={e => setFormDiscussion(e.target.value)}
-                rows={6}
-                className="w-full rounded-2xl border border-input bg-background/50 p-3.5 text-xs font-normal leading-relaxed focus:bg-background focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-y shadow-2xs"
-              />
+              <div>
+                <label className="font-bold text-foreground text-xs block mb-1.5">OSHA Standard:</label>
+                <Input
+                  placeholder="29 CFR 1926"
+                  value={formState.oshaStandard}
+                  onChange={(e) => setFormState((p) => ({ ...p, oshaStandard: e.target.value }))}
+                  className="h-10 text-xs rounded-xl font-mono"
+                />
+              </div>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="font-bold text-foreground text-xs">Required Crew Action Items:</label>
-                <span className="text-[11px] text-muted-foreground">1 action per line</span>
+            {/* Assign by Company */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="font-bold text-foreground text-xs">
+                  Assign to Companies ({formState.assignedCompanies.length === 0 ? "Global / All" : `${formState.assignedCompanies.length} selected`})
+                </label>
+                {formState.assignedCompanies.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setFormState((p) => ({ ...p, assignedCompanies: [] }))}
+                    className="text-[11px] text-primary hover:underline cursor-pointer"
+                  >
+                    Clear (Make Global)
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5 p-3 rounded-2xl border border-input bg-muted/20 max-h-28 overflow-y-auto">
+                {companies.map((c) => {
+                  const selected = formState.assignedCompanies.includes(c.name)
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => toggleFormCompany(c.name)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
+                        selected
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-background text-muted-foreground border-border hover:text-foreground"
+                      }`}
+                    >
+                      {c.name}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Structured Content (Heading + Bullet Points) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="font-bold text-foreground text-xs">
+                  Full Talk Content (Headings + Bullet Points)
+                </label>
+                <Badge
+                  variant="outline"
+                  className={`text-[10px] font-mono ${
+                    formWordCount >= 300 && formWordCount <= 400
+                      ? "text-emerald-700 bg-emerald-500/10 border-emerald-500/30"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {formWordCount} words (Target: 300–400)
+                </Badge>
               </div>
               <textarea
-                placeholder="Inspect base jacks and sill plates&#10;Verify mudsills are firmly packed"
-                value={formActions}
-                onChange={e => setFormActions(e.target.value)}
-                rows={4}
+                rows={12}
+                value={formState.structuredContent}
+                onChange={(e) => setFormState((p) => ({ ...p, structuredContent: e.target.value }))}
+                placeholder={`Why this matters\n• Bullet point 1\n• Bullet point 2\n\nHealth hazards\n• Bullet point 1\n\nDiscussion question\n• Question for crew`}
                 className="w-full rounded-2xl border border-input bg-background/50 p-3.5 text-xs font-normal leading-relaxed focus:bg-background focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-y shadow-2xs"
               />
             </div>
           </div>
 
           <SheetFooter className="p-4 border-t border-border/60 flex sm:flex-row items-center justify-end gap-2 bg-muted/20">
-            <Button variant="outline" size="sm" onClick={() => setIsAddSheetOpen(false)} className="text-xs rounded-xl h-9 px-4">
+            <Button variant="outline" size="sm" onClick={() => setFormMode(null)} className="text-xs rounded-xl h-9 px-4">
               Cancel
             </Button>
-            <Button size="sm" onClick={handleSaveAdd} disabled={isSaving} className="text-xs bg-primary text-white font-bold gap-1.5 rounded-xl shadow-xs h-9 px-4">
-              {isSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
-              Create Topic in Supabase
+            <Button
+              size="sm"
+              onClick={handleSaveForm}
+              disabled={isSaving}
+              className="text-xs bg-primary text-white font-bold gap-1.5 rounded-xl shadow-xs h-9 px-4"
+            >
+              {isSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+              {formMode === "edit" ? "Save Changes" : "Create Topic"}
             </Button>
           </SheetFooter>
         </SheetContent>
       </Sheet>
+
+      <ToolboxImportModal
+        open={isImportOpen}
+        onOpenChange={setIsImportOpen}
+        companies={companies}
+        onImport={handleBulkImport}
+      />
     </div>
   )
 }
