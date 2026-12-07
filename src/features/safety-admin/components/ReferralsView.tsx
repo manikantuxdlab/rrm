@@ -2,6 +2,7 @@ import { toast } from "sonner"
 import * as React from "react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { Input } from "@/components/ui/input"
 // import { Textarea } from "@/components/ui/textarea"
 import {
@@ -230,26 +231,26 @@ export function ReferralsView() {
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
+        <Card className="border ring-0 border-primary/45 hover:border-primary/80 hover:bg-primary/5 py-2.5 px-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <div className="text-[11px] font-medium text-muted-foreground">Total Referrals</div>
           <div className="text-lg font-bold text-foreground mt-0.5">{referrals.length} Leads</div>
           <div className="text-[10px] text-muted-foreground mt-0.5">Submitted from the field</div>
         </Card>
-        <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
+        <Card className="border ring-0 border-amber-500/45 hover:border-amber-500/80 hover:bg-amber-500/5 py-2.5 px-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <div className="text-[11px] font-medium text-muted-foreground">Awaiting Follow-up</div>
-          <div className="text-lg font-bold text-foreground mt-0.5">{countBy("new")} New</div>
+          <div className="text-lg font-bold text-amber-600 dark:text-amber-400 mt-0.5">{countBy("new")} New</div>
           <div className="text-[10px] text-muted-foreground mt-0.5">Not yet contacted</div>
         </Card>
-        <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
+        <Card className="border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 py-2.5 px-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <div className="text-[11px] font-medium text-muted-foreground">Converted</div>
-          <div className="text-lg font-bold text-foreground mt-0.5">
+          <div className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
             {countBy("converted") + countBy("reward_shipped")} Won
           </div>
           <div className="text-[10px] text-muted-foreground mt-0.5">Became clients</div>
         </Card>
-        <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
+        <Card className="border ring-0 border-blue-500/45 hover:border-blue-500/80 hover:bg-blue-500/5 py-2.5 px-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <div className="text-[11px] font-medium text-muted-foreground">Rewards Shipped</div>
-          <div className="text-lg font-bold text-foreground mt-0.5">{countBy("reward_shipped")} Boxes</div>
+          <div className="text-lg font-bold text-blue-600 dark:text-blue-400 mt-0.5">{countBy("reward_shipped")} Boxes</div>
           <div className="text-[10px] text-muted-foreground mt-0.5">High-vis shirt boxes sent</div>
         </Card>
       </div>
@@ -332,11 +333,12 @@ export function ReferralsView() {
             <TableBody className="divide-y divide-border/60">
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="px-4 py-12 text-center text-muted-foreground text-xs">
-                    <div className="flex flex-col items-center justify-center gap-2">
-                      <Loader2 className="size-5 animate-spin text-primary" />
-                      <span className="font-medium text-foreground">Loading referrals from Supabase...</span>
-                    </div>
+                  <TableCell colSpan={9} className="p-0">
+                    <GlobalLoader
+                      variant="inline"
+                      size="sm"
+                      label="Loading referrals from Supabase..."
+                    />
                   </TableCell>
                 </TableRow>
               ) : filtered.length === 0 ? (

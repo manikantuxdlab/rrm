@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { Input } from "@/components/ui/input"
 import {
   Sheet,
@@ -48,7 +49,6 @@ import {
   ShieldCheck,
   ShieldAlert,
   FileText,
-  Loader2,
   CheckCircle2,
   Gavel,
   Camera,
@@ -174,7 +174,7 @@ export function IncidentsClaimsView({
 
       {/* KPI Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-        <Card className="shadow-none border-border">
+        <Card className="shadow-none border ring-0 border-rose-500/45 hover:border-rose-500/80 hover:bg-rose-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardHeader className="p-3 pb-1 flex flex-row items-center justify-between space-y-0">
             <span className="text-xs font-semibold text-rose-700 dark:text-rose-400">
               FIRST REPORTS OF INJURY
@@ -193,7 +193,7 @@ export function IncidentsClaimsView({
           </CardContent>
         </Card>
 
-        <Card className="shadow-none border-border">
+        <Card className="shadow-none border ring-0 border-amber-500/45 hover:border-amber-500/80 hover:bg-amber-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardHeader className="p-3 pb-1 flex flex-row items-center justify-between space-y-0">
             <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
               NEAR-MISS PROACTIVE
@@ -212,7 +212,7 @@ export function IncidentsClaimsView({
           </CardContent>
         </Card>
 
-        <Card className="shadow-none border-border">
+        <Card className="shadow-none border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardHeader className="p-3 pb-1 flex flex-row items-center justify-between space-y-0">
             <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
               EMS &amp; CLINIC TRIAGED
@@ -231,7 +231,7 @@ export function IncidentsClaimsView({
           </CardContent>
         </Card>
 
-        <Card className="shadow-none border-border">
+        <Card className="shadow-none border ring-0 border-primary/45 hover:border-primary/80 hover:bg-primary/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardHeader className="p-3 pb-1 flex flex-row items-center justify-between space-y-0">
             <span className="text-xs font-semibold text-primary">
               TRIAGE &amp; DISPATCH SPEED
@@ -326,10 +326,7 @@ export function IncidentsClaimsView({
 
       {/* Main Content: Table View vs Grid Cards */}
       {isLoading ? (
-        <div className="p-10 text-center space-y-2 border border-dashed rounded-xl bg-card">
-          <Loader2 className="size-6 animate-spin mx-auto text-primary" />
-          <p className="text-xs text-muted-foreground">Loading incident records &amp; triage queues...</p>
-        </div>
+        <GlobalLoader label="Loading incident records & triage queues..." />
       ) : filteredRecords.length === 0 ? (
         <div className="p-10 text-center space-y-2 border border-dashed rounded-xl bg-card">
           <FileText className="size-8 mx-auto text-muted-foreground opacity-40" />

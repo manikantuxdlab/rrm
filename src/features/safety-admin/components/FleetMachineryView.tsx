@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { Input } from "@/components/ui/input"
 import {
   Sheet,
@@ -32,7 +33,6 @@ import {
   Eye,
   Check,
   X,
-  RefreshCw,
   Lock,
   Unlock,
   AlertTriangle,
@@ -291,7 +291,7 @@ export function FleetMachineryView({
       {/* KPI Cards Grid */}
       {activeMainTab === "schedule" ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="shadow-none">
+          <Card className="shadow-none border ring-0 border-blue-500/45 hover:border-blue-500/80 hover:bg-blue-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
             <CardHeader className="pb-2">
               <CardDescription className="text-xs">Total Tracked Fleet</CardDescription>
               <CardTitle className="text-2xl font-bold text-foreground">
@@ -303,7 +303,7 @@ export function FleetMachineryView({
             </CardFooter>
           </Card>
 
-          <Card className="shadow-none">
+          <Card className="shadow-none border ring-0 border-amber-500/45 hover:border-amber-500/80 hover:bg-amber-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
             <CardHeader className="pb-2">
               <CardDescription className="text-xs">Endorsement Queue</CardDescription>
               <CardTitle className="text-2xl font-bold text-amber-800 dark:text-amber-300">
@@ -315,7 +315,7 @@ export function FleetMachineryView({
             </CardFooter>
           </Card>
 
-          <Card className="shadow-none">
+          <Card className="shadow-none border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
             <CardHeader className="pb-2">
               <CardDescription className="text-xs">Total Insured Valuation</CardDescription>
               <CardTitle className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">
@@ -329,7 +329,7 @@ export function FleetMachineryView({
 
           <Card
             onClick={() => setActiveMainTab("inspections")}
-            className="shadow-none cursor-pointer hover:border-primary/40 transition-colors"
+            className="shadow-none cursor-pointer border ring-0 border-primary/45 hover:border-primary/80 hover:bg-primary/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
           >
             <CardHeader className="pb-2">
               <CardDescription className="text-xs">Daily Pre-Trip Status</CardDescription>
@@ -353,7 +353,7 @@ export function FleetMachineryView({
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Card className="shadow-none">
+          <Card className="shadow-none border ring-0 border-blue-500/45 hover:border-blue-500/80 hover:bg-blue-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
             <CardHeader className="pb-2">
               <CardDescription className="text-xs">Total DVIR Inspections</CardDescription>
               <CardTitle className="text-2xl font-bold text-foreground">
@@ -365,7 +365,7 @@ export function FleetMachineryView({
             </CardFooter>
           </Card>
 
-          <Card className="shadow-none border-rose-500/30 bg-rose-500/5">
+          <Card className="shadow-none border ring-0 border-rose-500/45 bg-rose-500/5 hover:border-rose-500/80 hover:bg-rose-500/10 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
             <CardHeader className="pb-2">
               <CardDescription className="text-xs text-rose-700 dark:text-rose-400 font-bold flex items-center gap-1.5">
                 <Lock className="size-3.5" />
@@ -380,7 +380,7 @@ export function FleetMachineryView({
             </CardFooter>
           </Card>
 
-          <Card className="shadow-none border-emerald-500/30 bg-emerald-500/5">
+          <Card className="shadow-none border ring-0 border-emerald-500/45 bg-emerald-500/5 hover:border-emerald-500/80 hover:bg-emerald-500/10 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
             <CardHeader className="pb-2">
               <CardDescription className="text-xs text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1.5">
                 <CheckCircle2 className="size-3.5" />
@@ -476,10 +476,7 @@ export function FleetMachineryView({
 
         <CardContent className="p-0 overflow-x-auto">
           {isLoading ? (
-            <div className="py-12 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
-              <RefreshCw className="size-4 animate-spin text-primary" />
-              <span>Loading fleet records from database...</span>
-            </div>
+            <GlobalLoader variant="inline" label="Loading fleet records from database..." />
           ) : activeMainTab === "schedule" ? (
             <table className="w-full text-xs text-left">
               <thead className="bg-muted/40 text-muted-foreground text-xs font-semibold border-b">

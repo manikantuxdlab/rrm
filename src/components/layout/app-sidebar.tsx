@@ -99,15 +99,22 @@ export function AppSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton
               asChild
-              className="data-[slot=sidebar-menu-button]:p-1.5! cursor-pointer h-auto py-2"
+              className="w-full data-[slot=sidebar-menu-button]:p-1! group-data-[collapsible=icon]:data-[slot=sidebar-menu-button]:p-0.5! cursor-pointer h-auto"
               onClick={() => navigate("/dashboard")}
             >
-              <div className="flex items-center group-data-[collapsible=icon]:justify-center">
+              <div className="flex w-full items-center group-data-[collapsible=icon]:justify-center">
                 <img
                   src="/logo.jpg"
                   alt={siteConfig.name}
-                  className="h-7 w-auto object-contain shrink-0"
+                  className="w-full h-auto object-contain shrink-0 rounded-md group-data-[collapsible=icon]:hidden"
                 />
+                <div className="hidden group-data-[collapsible=icon]:block relative size-8 shrink-0 overflow-hidden rounded-md bg-white">
+                  <img
+                    src="/logo.jpg"
+                    alt={siteConfig.name}
+                    className="h-[52px] w-auto max-w-none absolute left-[-8px] top-1/2 -translate-y-1/2"
+                  />
+                </div>
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>

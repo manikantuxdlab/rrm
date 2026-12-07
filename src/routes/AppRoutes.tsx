@@ -22,7 +22,6 @@ import {
 } from "@/features/safety-admin"
 import type { SubmissionRecord } from "@/types"
 import { AttendanceView } from "@/features/safety-admin/components/AttendanceView"
-import { COIComplianceLogView } from "@/features/safety-admin/components/COIComplianceLogView"
 
 interface AppRoutesProps {
   onSelectSubmission: (submission: SubmissionRecord) => void
@@ -82,7 +81,7 @@ export function AppRoutes({
       {/* 4. Contractor Companies & User Management */}
       <Route
         path="/companies"
-        element={<ContractorAccountsView />}
+        element={<ContractorAccountsView key="dir-tab" />}
       />
       <Route path="/users" element={<UserAccountsView />} />
 
@@ -109,8 +108,8 @@ export function AppRoutes({
       {/* Customer COI Underwriter Queue */}
       <Route path="/coi-requests" element={<COIRequestsQueueView />} />
       <Route path="/certifications/coi-requests" element={<Navigate to="/coi-requests" replace />} />
-      {/* Subcontractor COI Compliance Log */}
-      <Route path="/coi-compliance" element={<COIComplianceLogView />} />
+      {/* Subcontractor COI Compliance Log (unified inside Subcontractors module) */}
+      <Route path="/coi-compliance" element={<ContractorAccountsView key="coi-tab" defaultTab="coi" />} />
 
       {/* 7. Certifications Tracker */}
       <Route path="/workforce" element={<WorkforceBadgesView />} />

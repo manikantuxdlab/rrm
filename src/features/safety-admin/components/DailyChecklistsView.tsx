@@ -3,6 +3,7 @@ import * as React from "react"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import type { SubmissionRecord, ChecklistItem, JobSite } from "@/types"
 import { jobsitesService } from "@/services/jobsitesService"
 import { submissionsService } from "@/services/submissionsService"
@@ -753,9 +754,12 @@ export function DailyChecklistsView({
                 <tbody className="divide-y divide-border/60">
                   {isLoadingSubmissions ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-xs text-muted-foreground">
-                        <div className="inline-block animate-spin rounded-full h-5 w-5 border-2 border-primary border-t-transparent mb-2" />
-                        <p>Loading field audits from Supabase cloud...</p>
+                      <td colSpan={6} className="p-0">
+                        <GlobalLoader
+                          variant="inline"
+                          size="sm"
+                          label="Loading field audits from Supabase cloud..."
+                        />
                       </td>
                     </tr>
                   ) : filteredAudits.length === 0 ? (

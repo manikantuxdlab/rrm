@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { Input } from "@/components/ui/input"
 import { submissionsService } from "@/services/submissionsService"
 import { jobsitesService } from "@/services/jobsitesService"
@@ -171,7 +172,7 @@ export function SafetyDashboardView({
         {/* Card 1: Daily Safety Audits */}
         <Card
           onClick={() => onNavigateModule("checklists")}
-          className="cursor-pointer hover:border-primary/40 transition-colors shadow-none"
+          className="cursor-pointer border ring-0 border-primary/45 hover:border-primary/80 hover:bg-primary/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md shadow-none"
         >
           <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
             <span className="text-xs font-medium text-muted-foreground">
@@ -197,7 +198,7 @@ export function SafetyDashboardView({
         {/* Card 2: Active Job Sites */}
         <Card
           onClick={() => onNavigateModule("jobsites")}
-          className="cursor-pointer hover:border-primary/40 transition-colors shadow-none"
+          className="cursor-pointer border ring-0 border-blue-500/45 hover:border-blue-500/80 hover:bg-blue-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md shadow-none"
         >
           <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
             <span className="text-xs font-medium text-muted-foreground">
@@ -220,7 +221,7 @@ export function SafetyDashboardView({
         {/* Card 3: Near Misses & Alerts */}
         <Card
           onClick={() => onNavigateModule("near-miss")}
-          className="cursor-pointer hover:border-primary/40 transition-colors shadow-none"
+          className="cursor-pointer border ring-0 border-amber-500/45 hover:border-amber-500/80 hover:bg-amber-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md shadow-none"
         >
           <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
             <span className="text-xs font-medium text-muted-foreground">
@@ -243,7 +244,7 @@ export function SafetyDashboardView({
         {/* Card 4: Pre-Task JHAs & Compliance */}
         <Card
           onClick={() => onNavigateModule("jha")}
-          className="cursor-pointer hover:border-primary/40 transition-colors shadow-none"
+          className="cursor-pointer border ring-0 border-purple-500/45 hover:border-purple-500/80 hover:bg-purple-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md shadow-none"
         >
           <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
             <span className="text-xs font-medium text-muted-foreground">
@@ -392,9 +393,7 @@ export function SafetyDashboardView({
 
         <CardContent className="p-0 overflow-x-auto">
           {isLoading ? (
-            <div className="py-12 text-center text-xs text-muted-foreground">
-              Loading live field compliance feed...
-            </div>
+            <GlobalLoader variant="inline" label="Loading live field compliance feed..." />
           ) : (
             <table className="w-full text-xs text-left">
               <thead className="bg-muted/40 text-muted-foreground text-xs font-medium border-b">

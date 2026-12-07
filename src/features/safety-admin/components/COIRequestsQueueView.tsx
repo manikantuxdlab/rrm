@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react"
+import { useNavigate } from "react-router-dom"
 import { coiService } from "@/services/coiService"
 import { downloadAcord25Pdf, getAcord25PdfDataUri } from "@/lib/acord25Generator"
 import type { CoiRequestRecord } from "@/types"
@@ -20,8 +21,10 @@ import {
   Eye,
   ExternalLink,
   MoreVertical,
+  Plus,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
@@ -43,6 +46,7 @@ import {
 } from "@/components/ui/sheet"
 
 export function COIRequestsQueueView() {
+  const navigate = useNavigate()
   const [requests, setRequests] = useState<CoiRequestRecord[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
@@ -149,12 +153,23 @@ export function COIRequestsQueueView() {
             Review incoming Certificate Holder requests, verify carrier limits, and issue official ACORD 25 certificates.
           </p>
         </div>
+
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => navigate("/companies?tab=coi&action=new")}
+          className="text-xs h-9 px-3.5 rounded-xl gap-1.5 font-semibold shrink-0 cursor-pointer"
+        >
+          <Plus className="size-3.5 text-primary" />
+          Enter Sub COI on Customer Behalf
+        </Button>
       </div>
 
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {/* Pending Card */}
-        <Card className="shadow-none border-border">
+        <Card className="shadow-none border ring-0 border-amber-500/45 hover:border-amber-500/80 hover:bg-amber-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardHeader className="p-3 pb-1 flex flex-row items-center justify-between space-y-0">
             <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
               PENDING UNDERWRITER
@@ -174,7 +189,7 @@ export function COIRequestsQueueView() {
         </Card>
 
         {/* Crew Stopped Card */}
-        <Card className="shadow-none border-border">
+        <Card className="shadow-none border ring-0 border-rose-500/45 hover:border-rose-500/80 hover:bg-rose-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardHeader className="p-3 pb-1 flex flex-row items-center justify-between space-y-0">
             <span className="text-xs font-semibold text-rose-700 dark:text-rose-400 flex items-center gap-1">
               <AlertTriangle className="size-3" /> CREW STOPPED (URGENT)
@@ -194,7 +209,7 @@ export function COIRequestsQueueView() {
         </Card>
 
         {/* Issued Card */}
-        <Card className="shadow-none border-border">
+        <Card className="shadow-none border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardHeader className="p-3 pb-1 flex flex-row items-center justify-between space-y-0">
             <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
               ISSUED &amp; DELIVERED
@@ -265,10 +280,7 @@ export function COIRequestsQueueView() {
 
       {/* Requests Table */}
       {isLoading ? (
-        <div className="p-10 text-center space-y-2 border border-border rounded-xl bg-card">
-          <Loader2 className="size-6 animate-spin mx-auto text-primary" />
-          <p className="text-xs text-muted-foreground">Loading Underwriter Queue...</p>
-        </div>
+        <GlobalLoader label="Loading Underwriter Queue..." />
       ) : filtered.length === 0 ? (
         <div className="p-10 text-center space-y-2 border border-dashed rounded-xl border-border bg-card">
           <FileCheck2 className="size-8 mx-auto text-muted-foreground opacity-50" />

@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS public.toolbox_topics (
     id TEXT PRIMARY KEY,
     number INTEGER NOT NULL DEFAULT 1,
     status TEXT NOT NULL DEFAULT 'active',
+    language TEXT NOT NULL DEFAULT 'en',
     title_en TEXT NOT NULL,
     title_es TEXT DEFAULT '',
     trade TEXT NOT NULL DEFAULT 'General Contractor',
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS public.toolbox_topics (
 -- Safe additive columns if table already exists in Supabase
 ALTER TABLE public.toolbox_topics
     ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active',
+    ADD COLUMN IF NOT EXISTS language TEXT NOT NULL DEFAULT 'en',
     ADD COLUMN IF NOT EXISTS trade TEXT NOT NULL DEFAULT 'General Contractor',
     ADD COLUMN IF NOT EXISTS osha_standard TEXT DEFAULT '',
     ADD COLUMN IF NOT EXISTS duration_minutes INTEGER NOT NULL DEFAULT 15,

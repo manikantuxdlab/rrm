@@ -17,16 +17,18 @@ const mapTopicRow = (row: Record<string, unknown>): ToolboxTopic => ({
   sections: Array.isArray(row.sections) ? (row.sections as ToolboxTalkSection[]) : [],
   assignedCompanies: Array.isArray(row.assigned_companies) ? (row.assigned_companies as string[]) : [],
   lastCovered: row.last_covered ? String(row.last_covered) : undefined,
+  language: String(row.language || "").toLowerCase() === "es" ? "es" : "en",
   status:
     String(row.status || "").toLowerCase() === "inactive" || row.status === "no"
       ? "inactive"
       : "active",
 })
 
-const toTopicRow = (topic: Omit<ToolboxTopic, "id">, id: string) => ({
+const toTopicRow = (topic: Omit<ToolboxTopic, "id">, id: string, includeLanguage = true) => ({
   id,
   number: topic.number,
   status: topic.status || "active",
+  ...(includeLanguage ? { language: topic.language === "es" ? "es" : "en" } : {}),
   title_en: topic.titleEn,
   title_es: topic.titleEs || topic.titleEn,
   trade: topic.trade || "General Contractor",
@@ -75,11 +77,22 @@ export const toolboxAdminService = {
       const id = `tt-${Date.now()}`
       const payload = toTopicRow(topic, id)
 
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from("toolbox_topics")
         .insert(payload)
         .select()
         .single()
+
+      if (error && error.message.toLowerCase().includes("language")) {
+        const fallbackPayload = toTopicRow(topic, id, false)
+        const retry = await supabase
+          .from("toolbox_topics")
+          .insert(fallbackPayload)
+          .select()
+          .single()
+        data = retry.data
+        error = retry.error
+      }
 
       if (error) {
         console.error("[toolboxAdminService] Error creating topic:", error.message)
@@ -119,9 +132,20 @@ export const toolboxAdminService = {
       const rows = topics.map((t, idx) => toTopicRow(t, `tt-${batchStamp}-${idx + 1}`))
 
       const chunkSize = 100
+      let omitLanguage = false
       for (let i = 0; i < rows.length; i += chunkSize) {
-        const chunk = rows.slice(i, i + chunkSize)
-        const { error } = await supabase.from("toolbox_topics").upsert(chunk)
+        const chunk = omitLanguage
+          ? topics.slice(i, i + chunkSize).map((t, idx) => toTopicRow(t, `tt-${batchStamp}-${i + idx + 1}`, false))
+          : rows.slice(i, i + chunkSize)
+        let { error } = await supabase.from("toolbox_topics").upsert(chunk)
+        if (error && !omitLanguage && error.message.toLowerCase().includes("language")) {
+          omitLanguage = true
+          const retryChunk = topics
+            .slice(i, i + chunkSize)
+            .map((t, idx) => toTopicRow(t, `tt-${batchStamp}-${i + idx + 1}`, false))
+          const retry = await supabase.from("toolbox_topics").upsert(retryChunk)
+          error = retry.error
+        }
         if (error) {
           console.error("[toolboxAdminService] Bulk upsert error:", error.message)
           return { ok: false, count: i, error: error.message }
@@ -145,6 +169,7 @@ export const toolboxAdminService = {
       const payload: Record<string, unknown> = {}
       if (updates.number !== undefined) payload.number = updates.number
       if (updates.status !== undefined) payload.status = updates.status
+      if (updates.language !== undefined) payload.language = updates.language
       if (updates.titleEn !== undefined) payload.title_en = updates.titleEn
       if (updates.titleEs !== undefined) payload.title_es = updates.titleEs
       if (updates.oshaStandard !== undefined) payload.osha_standard = updates.oshaStandard
@@ -157,10 +182,20 @@ export const toolboxAdminService = {
       if (updates.assignedCompanies !== undefined) payload.assigned_companies = updates.assignedCompanies
       if ("lastCovered" in updates) payload.last_covered = updates.lastCovered || null
 
-      const { error } = await supabase
+      let { error } = await supabase
         .from("toolbox_topics")
         .update(payload)
         .eq("id", id)
+
+      if (error && "language" in payload && error.message.toLowerCase().includes("language")) {
+        const fallbackPayload = { ...payload }
+        delete fallbackPayload.language
+        const retry = await supabase
+          .from("toolbox_topics")
+          .update(fallbackPayload)
+          .eq("id", id)
+        error = retry.error
+      }
 
       if (error) {
         console.error("[toolboxAdminService] Topic update error:", error.message)

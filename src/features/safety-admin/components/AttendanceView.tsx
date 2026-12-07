@@ -394,29 +394,29 @@ export function AttendanceView() {
 
             {/* KPI Stats Strip */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
+                <Card className="border ring-0 border-primary/45 hover:border-primary/80 hover:bg-primary/5 py-2.5 px-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
                     <div className="text-[11px] font-medium text-muted-foreground">Attendance Rate</div>
-                    <div className="text-lg font-bold text-foreground mt-0.5">{attendanceRate}%</div>
+                    <div className="text-lg font-bold text-primary mt-0.5">{attendanceRate}%</div>
                     <div className="text-[10px] text-muted-foreground mt-0.5">
                         {totalPresent + totalLate} of {records.length} expected on site
                     </div>
                 </Card>
 
-                <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
+                <Card className="border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 py-2.5 px-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
                     <div className="text-[11px] font-medium text-muted-foreground">Present</div>
-                    <div className="text-lg font-bold text-foreground mt-0.5">{totalPresent} Present</div>
+                    <div className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">{totalPresent} Present</div>
                     <div className="text-[10px] text-muted-foreground mt-0.5">Checked in on time</div>
                 </Card>
 
-                <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
+                <Card className="border ring-0 border-amber-500/45 hover:border-amber-500/80 hover:bg-amber-500/5 py-2.5 px-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
                     <div className="text-[11px] font-medium text-muted-foreground">Late Arrivals</div>
-                    <div className="text-lg font-bold text-foreground mt-0.5">{totalLate} Late</div>
+                    <div className="text-lg font-bold text-amber-600 dark:text-amber-400 mt-0.5">{totalLate} Late</div>
                     <div className="text-[10px] text-muted-foreground mt-0.5">Checked in after 7:00 AM</div>
                 </Card>
 
-                <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
+                <Card className="border ring-0 border-rose-500/45 hover:border-rose-500/80 hover:bg-rose-500/5 py-2.5 px-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
                     <div className="text-[11px] font-medium text-muted-foreground">Absent / On Leave</div>
-                    <div className="text-lg font-bold text-foreground mt-0.5">
+                    <div className="text-lg font-bold text-rose-600 dark:text-rose-400 mt-0.5">
                         {totalAbsent} / {totalOnLeave}
                     </div>
                     <div className="text-[10px] text-muted-foreground mt-0.5">Not on site today</div>

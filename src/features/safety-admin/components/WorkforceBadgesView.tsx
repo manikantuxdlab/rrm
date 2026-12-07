@@ -23,6 +23,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { GlobalDataTable, DataTablePagination } from "@/components/ui/data-table-global"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { toast } from "sonner"
 import {
   Award,
@@ -407,7 +408,7 @@ export function WorkforceBadgesView() {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <Card 
-          className={"cursor-pointer transition-all " + (certFilter === "all" ? "ring-2 ring-primary" : "hover:border-primary/50")}
+          className={"cursor-pointer border ring-0 border-primary/45 hover:border-primary/80 hover:bg-primary/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md " + (certFilter === "all" ? "ring-2 ring-primary bg-primary/5" : "")}
           onClick={() => setCertFilter("all")}
         >
           <CardHeader className="pb-2">
@@ -420,7 +421,7 @@ export function WorkforceBadgesView() {
         </Card>
 
         <Card 
-          className={"cursor-pointer transition-all " + (certFilter === "pending" ? "ring-2 ring-amber-500 bg-amber-500/5" : "hover:border-amber-500/50")}
+          className={"cursor-pointer border ring-0 border-amber-500/45 hover:border-amber-500/80 hover:bg-amber-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md " + (certFilter === "pending" ? "ring-2 ring-amber-500 bg-amber-500/5" : "")}
           onClick={() => setCertFilter(certFilter === "pending" ? "all" : "pending")}
         >
           <CardHeader className="pb-2">
@@ -440,7 +441,7 @@ export function WorkforceBadgesView() {
         </Card>
 
         <Card 
-          className={"cursor-pointer transition-all " + (certFilter === "expiring" ? "ring-2 ring-rose-500" : "hover:border-rose-500/50")}
+          className={"cursor-pointer border ring-0 border-rose-500/45 hover:border-rose-500/80 hover:bg-rose-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md " + (certFilter === "expiring" ? "ring-2 ring-rose-500 bg-rose-500/5" : "")}
           onClick={() => setCertFilter(certFilter === "expiring" ? "all" : "expiring")}
         >
           <CardHeader className="pb-2">
@@ -454,7 +455,7 @@ export function WorkforceBadgesView() {
           </CardFooter>
         </Card>
 
-        <Card>
+        <Card className="border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardHeader className="pb-2">
             <CardDescription>First Aid / CPR Qualified Leads</CardDescription>
             <CardTitle className="text-2xl font-bold text-emerald-600">100% Coverage</CardTitle>
@@ -527,6 +528,8 @@ export function WorkforceBadgesView() {
           <GlobalDataTable<any>
             data={filteredWorkers.slice((currentPage - 1) * pageSize, currentPage * pageSize)}
             keyExtractor={(worker) => worker.id}
+            isLoading={isLoading}
+            loadingMessage="Loading workforce roster..."
             showRowNumbers
             startIndex={(currentPage - 1) * pageSize + 1}
             emptyMessage="No workers found matching the filters."
@@ -731,6 +734,8 @@ export function WorkforceBadgesView() {
             itemLabel="workers"
           />
         </div>
+      ) : isLoading ? (
+        <GlobalLoader label="Loading workforce roster..." />
       ) : (
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

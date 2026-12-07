@@ -21,8 +21,8 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  Loader2,
 } from "lucide-react"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { cn } from "cn"
 
 export interface DataTableColumn<T> {
@@ -310,14 +310,9 @@ export function GlobalDataTable<T>({
                 <TableRow>
                   <TableCell
                     colSpan={totalColSpan}
-                    className="px-4 py-12 text-center text-muted-foreground text-xs"
+                    className="p-0"
                   >
-                    <div className="flex flex-col items-center justify-center gap-2">
-                      <Loader2 className="size-5 animate-spin text-primary" />
-                      <span className="font-medium text-foreground">
-                        {loadingMessage}
-                      </span>
-                    </div>
+                    <GlobalLoader variant="inline" size="sm" label={loadingMessage} />
                   </TableCell>
                 </TableRow>
               ) : data.length === 0 ? (

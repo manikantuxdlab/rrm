@@ -1,6 +1,47 @@
 import { supabase, isSupabaseConfigured } from "@/lib/supabase"
 import type { CoiRequestRecord } from "@/types"
 
+export interface SubcontractorCoiOnBehalfInput {
+  existingId?: string
+  companyName: string
+  jobSiteId?: string
+  jobSiteName?: string
+  subcontractorName: string
+  trade: string
+  contactPerson?: string
+  email?: string
+  phone?: string
+  projectName?: string
+  carrierName?: string
+  policyNumber?: string
+  policyExpDate: string
+  complianceStatus: "verified" | "deficient" | "pending_broker"
+  deficiencies?: string[]
+  documentUrl?: string | null
+  requiredCoverages: {
+    generalLiability: boolean
+    autoLiability: boolean
+    workersComp: boolean
+    umbrella: boolean
+    pollution: boolean
+  }
+  brokerName: string
+  brokerEmail: string
+  recipients?: string[]
+}
+
+export interface SubcontractorCoiRow {
+  id: string
+  companyName: string
+  jobSiteId: string
+  jobSiteName: string
+  foremanName: string
+  foremanEmail: string
+  createdAt: string
+  recipients: string[]
+  data: Record<string, unknown>
+}
+
 const SYNC_BUS_TICKET_ID = "11499f1b-ef73-4160-ab81-09f09f85ba90"
 
 export const coiService = {
@@ -264,6 +305,175 @@ export const coiService = {
       .upload(fileName, blob, { contentType: blob.type })
     if (error) throw error
     return supabase.storage.from("safety-attachments").getPublicUrl(fileName).data.publicUrl
+  },
+
+  /**
+   * Upload a Subcontractor COI PDF/image to `coi-documents` bucket (fallback `safety-attachments`)
+   */
+  async uploadSubcontractorCoiDoc(file: File): Promise<string | null> {
+    if (!isSupabaseConfigured) return null
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_")
+    const filePath = `subcontractor-cois/${Date.now()}-${safeName}`
+
+    for (const bucket of ["coi-documents", "safety-attachments"] as const) {
+      try {
+        const { error } = await supabase.storage
+          .from(bucket)
+          .upload(filePath, file, { cacheControl: "3600", upsert: true })
+
+        if (!error) {
+          const { data } = supabase.storage.from(bucket).getPublicUrl(filePath)
+          if (data?.publicUrl) return data.publicUrl
+        } else {
+          console.warn(`[coiService] Bucket '${bucket}' upload notice:`, error.message)
+        }
+      } catch (err) {
+        console.warn(`[coiService] Bucket '${bucket}' upload exception:`, err)
+      }
+    }
+    return null
+  },
+
+  /**
+   * Fetch all Subcontractor COI submissions (`module_type = "subcontractor_coi"`)
+   */
+  async fetchSubcontractorCoiSubmissions(): Promise<SubcontractorCoiRow[]> {
+    if (!isSupabaseConfigured) return []
+    const { data, error } = await supabase
+      .from("submissions")
+      .select("*")
+      .eq("module_type", "subcontractor_coi")
+      .order("created_at", { ascending: false })
+
+    if (error) {
+      throw new Error(error.message)
+    }
+
+    return (data || []).map((r: Record<string, unknown>) => ({
+      id: String(r.id || ""),
+      companyName: String(r.company_name || ""),
+      jobSiteId: String(r.job_site_id || ""),
+      jobSiteName: String(r.job_site_name || ""),
+      foremanName: String(r.foreman_name || ""),
+      foremanEmail: String(r.foreman_email || ""),
+      createdAt: String(r.created_at || new Date().toISOString()),
+      recipients: Array.isArray(r.recipients) ? (r.recipients as string[]) : [],
+      data: (r.data as Record<string, unknown>) || {},
+    }))
+  },
+
+  /**
+   * Enter or update a Subcontractor COI in `public.submissions` on a customer's behalf,
+   * preserving any existing `onSiteJobs` marked by field Superintendents/Foremen.
+   */
+  async upsertSubcontractorCoiOnBehalf(
+    input: SubcontractorCoiOnBehalfInput
+  ): Promise<{ ok: boolean; id?: string; error?: string }> {
+    if (!isSupabaseConfigured) {
+      return { ok: false, error: "Supabase is not configured in .env" }
+    }
+
+    try {
+      let matchedId = input.existingId
+      let existingData: Record<string, unknown> = {}
+
+      if (matchedId) {
+        const { data: row } = await supabase
+          .from("submissions")
+          .select("id, data")
+          .eq("id", matchedId)
+          .maybeSingle()
+        if (row?.data && typeof row.data === "object") {
+          existingData = row.data as Record<string, unknown>
+        }
+      } else {
+        // Check if a submission already exists for the same (company_name + subcontractorName)
+        const { data: candidates } = await supabase
+          .from("submissions")
+          .select("id, data")
+          .eq("module_type", "subcontractor_coi")
+          .eq("company_name", input.companyName)
+          .order("created_at", { ascending: false })
+
+        const targetSub = input.subcontractorName.trim().toLowerCase()
+        const match = (candidates || []).find((c: Record<string, unknown>) => {
+          const d = (c.data as Record<string, unknown>) || {}
+          return String(d.subcontractorName || "").trim().toLowerCase() === targetSub
+        })
+
+        if (match) {
+          matchedId = String(match.id)
+          existingData = (match.data as Record<string, unknown>) || {}
+        }
+      }
+
+      const payloadData: Record<string, unknown> = {
+        ...existingData,
+        subcontractorName: input.subcontractorName.trim(),
+        trade: input.trade.trim() || "General Trade",
+        contactPerson: input.contactPerson?.trim() || "",
+        email: input.email?.trim() || "",
+        phone: input.phone?.trim() || "",
+        projectName: input.projectName?.trim() || input.jobSiteName?.trim() || "",
+        workflowType: "broker_entry",
+        enteredByRole: "super_admin",
+        enteredOnCustomerBehalf: true,
+        complianceStatus: input.complianceStatus,
+        carrierName: input.carrierName?.trim() || "",
+        policyNumber: input.policyNumber?.trim() || "",
+        policyExpDate: input.policyExpDate.trim(),
+        documentUrl: input.documentUrl ?? (existingData.documentUrl as string | null) ?? null,
+        deficiencies: input.complianceStatus === "deficient" ? input.deficiencies || [] : [],
+        lastExpiryAlertState: null,
+        requiredCoverages: {
+          generalLiability: input.requiredCoverages.generalLiability ? "Yes" : "No",
+          autoLiability: input.requiredCoverages.autoLiability ? "Yes" : "No",
+          workersComp: input.requiredCoverages.workersComp ? "Yes" : "No",
+          umbrella: input.requiredCoverages.umbrella ? "Yes" : "No",
+          pollution: input.requiredCoverages.pollution ? "Yes" : "No",
+        },
+        updatedAt: new Date().toISOString(),
+      }
+
+      if (existingData.onSiteJobs !== undefined) {
+        payloadData.onSiteJobs = existingData.onSiteJobs
+      }
+
+      const rowPayload = {
+        module_type: "subcontractor_coi",
+        title: `${input.subcontractorName.trim()} — Subcontractor COI`,
+        company_name: input.companyName.trim(),
+        job_site_id: input.jobSiteId || "",
+        job_site_name: input.jobSiteName || input.projectName || "Company-Wide",
+        foreman_name: input.brokerName || "John Grace (Broker)",
+        foreman_email: input.brokerEmail || "",
+        sync_status: "synced",
+        recipients: input.recipients || [],
+        data: payloadData,
+      }
+
+      if (matchedId) {
+        const { error } = await supabase
+          .from("submissions")
+          .update(rowPayload)
+          .eq("id", matchedId)
+        if (error) return { ok: false, error: error.message }
+        return { ok: true, id: matchedId }
+      }
+
+      const newId = `sub-coi-${Date.now().toString(36)}`
+      const { error } = await supabase.from("submissions").insert({
+        id: newId,
+        ...rowPayload,
+      })
+      if (error) return { ok: false, error: error.message }
+      return { ok: true, id: newId }
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : "Failed to save Subcontractor COI",
+      }
+    }
   },
 
   async fetchSavedSubs() {

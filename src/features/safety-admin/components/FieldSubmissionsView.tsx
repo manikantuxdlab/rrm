@@ -5,6 +5,7 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { Input } from "@/components/ui/input"
 import type { SubmissionRecord, ClientCompany } from "@/types"
 import { submissionsService } from "@/services/submissionsService"
@@ -228,10 +229,7 @@ export function FieldSubmissionsView({
       {/* Submissions List */}
       <div className="space-y-3">
         {isLoading ? (
-          <div className="text-center py-12 border rounded-xl bg-card text-muted-foreground">
-            <div className="inline-block animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent mb-2" />
-            <p className="text-xs">Loading live submissions from Supabase...</p>
-          </div>
+          <GlobalLoader label="Loading live submissions from Supabase..." />
         ) : filteredSubmissions.length === 0 ? (
           <div className="text-center py-12 border rounded-xl bg-card text-muted-foreground">
             <FileText className="size-8 mx-auto mb-2 opacity-50" />

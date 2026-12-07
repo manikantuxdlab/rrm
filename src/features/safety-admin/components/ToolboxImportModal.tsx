@@ -18,15 +18,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { TOOLBOX_TRADES_LIST } from "@/data/safetyMockData"
+import { CompanyMultiSelectDropdown } from "./CompanyMultiSelectDropdown"
 import type { ClientCompany, ToolboxTalkSection, ToolboxTopic } from "@/types"
 import {
   countSectionsWords,
@@ -36,12 +29,10 @@ import {
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronDown,
   Download,
   FileCode,
   FileSpreadsheet,
   FileText,
-  Globe,
   Loader2,
   UploadCloud,
 } from "lucide-react"
@@ -423,12 +414,6 @@ export function ToolboxImportModal({
     }
   }
 
-  const toggleDefaultCompany = (companyName: string) => {
-    setDefaultCompanies((prev) =>
-      prev.includes(companyName) ? prev.filter((c) => c !== companyName) : [...prev, companyName]
-    )
-  }
-
   const handleConfirmImport = async () => {
     if (!parsedTopics.length) return
     setIsImporting(true)
@@ -446,12 +431,6 @@ export function ToolboxImportModal({
       setIsImporting(false)
     }
   }
-
-  const companySummaryLabel = React.useMemo(() => {
-    if (defaultCompanies.length === 0) return "Global (All Companies)"
-    if (defaultCompanies.length === 1) return defaultCompanies[0]
-    return `${defaultCompanies.length} companies selected`
-  }, [defaultCompanies])
 
   return (
     <Dialog open={open} onOpenChange={handleModalOpenChange}>
@@ -510,50 +489,11 @@ export function ToolboxImportModal({
               <Label className="text-xs font-semibold text-foreground">
                 Default Company Assignment
               </Label>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-9.5 w-full justify-between rounded-lg border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-muted/30 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-1.5 truncate">
-                      {defaultCompanies.length === 0 && (
-                        <Globe className="size-3.5 text-primary shrink-0" />
-                      )}
-                      <span className="truncate">{companySummaryLabel}</span>
-                    </span>
-                    <ChevronDown className="size-3.5 text-muted-foreground shrink-0 ml-2" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="max-h-64 overflow-y-auto">
-                  <DropdownMenuItem
-                    onSelect={(e) => {
-                      e.preventDefault()
-                      setDefaultCompanies([])
-                    }}
-                    className="text-xs font-semibold cursor-pointer gap-2"
-                  >
-                    <Globe className="size-3.5 text-primary" />
-                    <span>Global (All Companies)</span>
-                    {defaultCompanies.length === 0 && (
-                      <CheckCircle2 className="size-3.5 text-primary ml-auto" />
-                    )}
-                  </DropdownMenuItem>
-                  {companies.length > 0 && <DropdownMenuSeparator />}
-                  {companies.map((c) => (
-                    <DropdownMenuCheckboxItem
-                      key={c.id}
-                      checked={defaultCompanies.includes(c.name)}
-                      onCheckedChange={() => toggleDefaultCompany(c.name)}
-                      onSelect={(e) => e.preventDefault()}
-                      className="text-xs cursor-pointer"
-                    >
-                      <span className="truncate">{c.name}</span>
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <CompanyMultiSelectDropdown
+                companies={companies}
+                selectedCompanies={defaultCompanies}
+                onChange={setDefaultCompanies}
+              />
             </div>
           </div>
 
@@ -706,7 +646,7 @@ export function ToolboxImportModal({
                           <span>
                             {(t.assignedCompanies?.length ? t.assignedCompanies : defaultCompanies).length > 0
                               ? (t.assignedCompanies?.length ? t.assignedCompanies : defaultCompanies).join(", ")
-                              : "Global (All Companies)"}
+                              : "All Companies"}
                           </span>
                         </div>
                       </div>

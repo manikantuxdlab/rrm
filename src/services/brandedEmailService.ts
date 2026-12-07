@@ -330,3 +330,109 @@ export async function sendBrandedAuditEmail(
     return false
   }
 }
+
+export interface BrokerSubCoiNotificationInput {
+  toEmail: string
+  customerCompany: string
+  subcontractorName: string
+  trade?: string
+  jobSiteName?: string
+  carrierName?: string
+  policyNumber?: string
+  policyExpDate: string
+  complianceStatus: "verified" | "deficient" | "pending_broker"
+  documentUrl?: string | null
+  brokerName?: string
+}
+
+/**
+ * Dispatches an RRM-branded notification email to customer office staff when the broker
+ * enters or renews a subcontractor COI on their behalf.
+ */
+export async function sendBrokerSubCoiEnteredNotification(
+  input: BrokerSubCoiNotificationInput
+): Promise<boolean> {
+  if (!input.toEmail?.trim()) return false
+
+  const statusLabel =
+    input.complianceStatus === "verified"
+      ? "Verified (Current COI on File)"
+      : input.complianceStatus === "deficient"
+        ? "Deficient / Needs Attention"
+        : "Pending Broker Verification"
+
+  const statusBadgeBg =
+    input.complianceStatus === "verified"
+      ? "#ecfdf5; color:#065f46; border:1px solid #a7f3d0"
+      : input.complianceStatus === "deficient"
+        ? "#fff1f2; color:#9f1239; border:1px solid #fecdd3"
+        : "#fffbeb; color:#92400e; border:1px solid #fde68a"
+
+  const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f1f5f9;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;">
+          <tr>
+            <td style="background:#0f172a;padding:24px 28px;border-bottom:3px solid #f97316;">
+              <span style="display:inline-block;background:#ea580c;color:#ffffff;font-weight:900;font-size:16px;padding:5px 10px;border-radius:8px;">RRM</span>
+              <span style="color:#ffffff;font-size:15px;font-weight:700;margin-left:10px;">RELIABLE RISK MANAGEMENT</span>
+              <div style="color:#94a3b8;font-size:11px;margin-top:4px;text-transform:uppercase;letter-spacing:0.5px;">Subcontractor COI Compliance Update</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 28px;">
+              <div style="display:inline-block;padding:5px 10px;border-radius:999px;font-size:11px;font-weight:700;${statusBadgeBg};margin-bottom:14px;">
+                ${statusLabel}
+              </div>
+              <h2 style="margin:0 0 8px 0;font-size:18px;color:#0f172a;">Subcontractor COI Entered on Your Behalf</h2>
+              <p style="margin:0 0 18px 0;font-size:13px;color:#475569;line-height:1.6;">
+                ${input.brokerName || "Your insurance broker"} has recorded or updated a Subcontractor Certificate of Insurance (COI) for <strong>${input.customerCompany}</strong>.
+              </p>
+              <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;font-size:12.5px;color:#0f172a;">
+                <tr><td style="padding:5px 0;color:#64748b;width:38%;">Subcontractor</td><td style="padding:5px 0;font-weight:700;">${input.subcontractorName}${input.trade ? ` (${input.trade})` : ""}</td></tr>
+                ${input.jobSiteName ? `<tr><td style="padding:5px 0;color:#64748b;">Jobsite / Project</td><td style="padding:5px 0;font-weight:600;">${input.jobSiteName}</td></tr>` : ""}
+                ${input.carrierName ? `<tr><td style="padding:5px 0;color:#64748b;">Carrier</td><td style="padding:5px 0;">${input.carrierName}</td></tr>` : ""}
+                ${input.policyNumber ? `<tr><td style="padding:5px 0;color:#64748b;">Policy #</td><td style="padding:5px 0;font-family:monospace;">${input.policyNumber}</td></tr>` : ""}
+                <tr><td style="padding:5px 0;color:#64748b;">Expiration Date</td><td style="padding:5px 0;font-weight:700;">${input.policyExpDate}</td></tr>
+              </table>
+              ${
+                input.documentUrl
+                  ? `<div style="margin-top:18px;"><a href="${input.documentUrl}" target="_blank" style="display:inline-block;background:#ea580c;color:#ffffff;font-size:12px;font-weight:700;padding:10px 16px;border-radius:8px;text-decoration:none;">View COI Document</a></div>`
+                  : ""
+              }
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 28px;background-color:#f8fafc;border-top:1px solid #e2e8f0;color:#64748b;font-size:11px;">
+              This record is synced automatically to your Mobile App COI Vault &amp; Foreman On-Site Roster.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`
+
+  try {
+    const response = await fetch("/api/send-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        to: input.toEmail.trim(),
+        subject: `[COI Update] ${input.subcontractorName} — ${input.customerCompany}`,
+        html,
+      }),
+    })
+    if (!response.ok) return false
+    const resData = (await response.json()) as { success?: boolean }
+    return resData.success === true
+  } catch (err) {
+    console.warn("[sendBrokerSubCoiEnteredNotification] Email dispatch notice:", err)
+    return false
+  }
+}

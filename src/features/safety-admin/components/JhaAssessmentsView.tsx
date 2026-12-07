@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { Input } from "@/components/ui/input"
 import { submissionsService } from "@/services/submissionsService"
 import { jhaTemplateService, type DynamicJHATemplate } from "@/services/jhaTemplateService"
@@ -543,7 +544,7 @@ export function JhaAssessmentsView({
 
       {/* ── Dynamic KPI Metric Cards ───────────────────────────────── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <Card className="p-4 rounded-2xl border-border/80 shadow-xs space-y-1">
+        <Card className="p-4 rounded-2xl border ring-0 border-primary/45 hover:border-primary/80 hover:bg-primary/5 shadow-xs space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-bold uppercase tracking-wider">Dynamic Templates</span>
             <Layers className="size-4 text-primary" />
@@ -555,7 +556,7 @@ export function JhaAssessmentsView({
           </p>
         </Card>
 
-        <Card className="p-4 rounded-2xl border-border/80 shadow-xs space-y-1">
+        <Card className="p-4 rounded-2xl border ring-0 border-blue-500/45 hover:border-blue-500/80 hover:bg-blue-500/5 shadow-xs space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-bold uppercase tracking-wider">Live Field JHAs</span>
             <FileText className="size-4 text-blue-600" />
@@ -564,7 +565,7 @@ export function JhaAssessmentsView({
           <p className="text-[11px] text-muted-foreground">Archived in Cloud Vault</p>
         </Card>
 
-        <Card className="p-4 rounded-2xl border-border/80 shadow-xs space-y-1">
+        <Card className="p-4 rounded-2xl border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 shadow-xs space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-bold uppercase tracking-wider">Workers Covered</span>
             <Users className="size-4 text-emerald-600" />
@@ -573,7 +574,7 @@ export function JhaAssessmentsView({
           <p className="text-[11px] text-muted-foreground">Signed On-Site Rosters</p>
         </Card>
 
-        <Card className="p-4 rounded-2xl border-border/80 shadow-xs space-y-1">
+        <Card className="p-4 rounded-2xl border ring-0 border-purple-500/45 hover:border-purple-500/80 hover:bg-purple-500/5 shadow-xs space-y-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <div className="flex items-center justify-between text-muted-foreground">
             <span className="text-xs font-bold uppercase tracking-wider">Boss Sign-Offs</span>
             <UserCheck className="size-4 text-blue-600" />
@@ -644,7 +645,9 @@ export function JhaAssessmentsView({
                 <span className="text-[11px] text-muted-foreground">Click to preview & edit</span>
               </div>
 
-              {filteredTemplates.length === 0 ? (
+              {isLoadingTemplates && templates.length === 0 ? (
+                <GlobalLoader label="Loading JHA templates..." />
+              ) : filteredTemplates.length === 0 ? (
                 <Card className="p-8 text-center rounded-3xl border-dashed border-border/80 bg-muted/20 space-y-2">
                   <Layers className="size-8 text-muted-foreground/40 mx-auto" />
                   <p className="text-xs font-bold text-foreground">No templates match the current filter</p>
@@ -885,7 +888,9 @@ export function JhaAssessmentsView({
           </div>
 
           {/* Submissions List */}
-          {filteredSubmissions.length === 0 ? (
+          {isLoadingSubmissions && jhaSubmissions.length === 0 ? (
+            <GlobalLoader label="Loading JHA submissions..." />
+          ) : filteredSubmissions.length === 0 ? (
             <Card className="p-12 text-center rounded-3xl border-dashed border-border/80 bg-muted/20 space-y-2">
               <ShieldAlert className="size-10 text-muted-foreground/40 mx-auto" />
               <p className="text-sm font-bold text-foreground">No JHA pre-task plans match the selected filters</p>

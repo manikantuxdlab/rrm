@@ -8,6 +8,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { Badge } from "@/components/ui/badge"
 import { toolboxAdminService } from "@/services"
 import {
@@ -131,10 +132,7 @@ export function SystemSettingsView() {
       </div>
 
       {isLoading ? (
-        <div className="p-16 text-center space-y-3">
-          <Loader2 className="size-8 animate-spin mx-auto text-primary" />
-          <p className="text-sm font-semibold text-foreground">Loading compliance settings...</p>
-        </div>
+        <GlobalLoader label="Loading compliance settings..." />
       ) : activeTab === "toolbox" ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Main Controls Card */}

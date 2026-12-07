@@ -132,7 +132,7 @@ export function Osha300LogView() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="bg-card border-border">
+        <Card className="bg-card border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardContent className="p-4 space-y-1">
             <div className="text-[11px] text-muted-foreground uppercase font-semibold">Total Recordables</div>
             <div className="text-2xl font-bold text-emerald-600">0 Fatalities</div>
@@ -140,15 +140,15 @@ export function Osha300LogView() {
           </CardContent>
         </Card>
 
-        <Card className="bg-card border-border">
+        <Card className="bg-card border ring-0 border-amber-500/45 hover:border-amber-500/80 hover:bg-amber-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardContent className="p-4 space-y-1">
             <div className="text-[11px] text-muted-foreground uppercase font-semibold">First-Aid Only Logs</div>
-            <div className="text-2xl font-bold text-foreground">2 Incidents</div>
+            <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">2 Incidents</div>
             <div className="text-[11px] text-muted-foreground">Minor treated on-site</div>
           </CardContent>
         </Card>
 
-        <Card className="bg-card border-border">
+        <Card className="bg-card border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardContent className="p-4 space-y-1">
             <div className="text-[11px] text-muted-foreground uppercase font-semibold">DART Rate</div>
             <div className="text-2xl font-bold text-emerald-600">0.00</div>
@@ -156,7 +156,7 @@ export function Osha300LogView() {
           </CardContent>
         </Card>
 
-        <Card className="bg-card border-border">
+        <Card className="bg-card border ring-0 border-primary/45 hover:border-primary/80 hover:bg-primary/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardContent className="p-4 space-y-1">
             <div className="text-[11px] text-muted-foreground uppercase font-semibold">Form 300A Status</div>
             <div className="text-2xl font-bold text-primary flex items-center gap-1.5">

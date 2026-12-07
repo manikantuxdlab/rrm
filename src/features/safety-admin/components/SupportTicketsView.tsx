@@ -591,10 +591,10 @@ export function SupportTicketsView() {
         <button
           type="button"
           onClick={() => handleSelectTab("all")}
-          className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer relative overflow-hidden group ${
+          className={`p-3.5 rounded-xl border text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer relative overflow-hidden group ${
             activeTab === "all"
-              ? "bg-card border-primary/40 shadow-xs ring-1 ring-primary/20"
-              : "bg-card border-border/80 hover:border-border hover:shadow-2xs"
+              ? "bg-primary/5 border-primary/70 shadow-xs ring-1 ring-primary/25"
+              : "bg-card border-primary/45 hover:border-primary/80 hover:bg-primary/5"
           }`}
         >
           <div className="flex items-center justify-between">
@@ -613,10 +613,10 @@ export function SupportTicketsView() {
         <button
           type="button"
           onClick={() => handleSelectTab("open")}
-          className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer relative overflow-hidden group ${
+          className={`p-3.5 rounded-xl border text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer relative overflow-hidden group ${
             activeTab === "open"
-              ? "bg-amber-500/5 border-amber-500/40 shadow-xs ring-1 ring-amber-500/20"
-              : "bg-card border-border/80 hover:border-border hover:shadow-2xs"
+              ? "bg-amber-500/10 border-amber-500/70 shadow-xs ring-1 ring-amber-500/25"
+              : "bg-card border-amber-500/45 hover:border-amber-500/80 hover:bg-amber-500/5"
           }`}
         >
           <div className="flex items-center justify-between">
@@ -637,10 +637,10 @@ export function SupportTicketsView() {
         <button
           type="button"
           onClick={() => handleSelectTab("admin")}
-          className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer relative overflow-hidden group ${
+          className={`p-3.5 rounded-xl border text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer relative overflow-hidden group ${
             activeTab === "admin"
-              ? "bg-blue-500/5 border-blue-500/40 shadow-xs ring-1 ring-blue-500/20"
-              : "bg-card border-border/80 hover:border-border hover:shadow-2xs"
+              ? "bg-blue-500/10 border-blue-500/70 shadow-xs ring-1 ring-blue-500/25"
+              : "bg-card border-blue-500/45 hover:border-blue-500/80 hover:bg-blue-500/5"
           }`}
         >
           <div className="flex items-center justify-between">
@@ -663,10 +663,10 @@ export function SupportTicketsView() {
         <button
           type="button"
           onClick={() => handleSelectTab("resolved")}
-          className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer relative overflow-hidden group ${
+          className={`p-3.5 rounded-xl border text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer relative overflow-hidden group ${
             activeTab === "resolved"
-              ? "bg-emerald-500/5 border-emerald-500/40 shadow-xs ring-1 ring-emerald-500/20"
-              : "bg-card border-border/80 hover:border-border hover:shadow-2xs"
+              ? "bg-emerald-500/10 border-emerald-500/70 shadow-xs ring-1 ring-emerald-500/25"
+              : "bg-card border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5"
           }`}
         >
           <div className="flex items-center justify-between">

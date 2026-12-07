@@ -3,6 +3,7 @@ import { toast } from "sonner"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { Input } from "@/components/ui/input"
 import {
   Sheet,
@@ -41,7 +42,6 @@ import {
   ZoomIn,
   ExternalLink,
   X,
-  Loader2,
 } from "lucide-react"
 
 export function NearMissHazardsView() {
@@ -329,7 +329,7 @@ export function NearMissHazardsView() {
 
       {/* 2. Executive KPI Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <Card className="rounded-2xl border-border/80 shadow-2xs p-3.5 bg-card">
+        <Card className="rounded-2xl border ring-0 border-blue-500/45 hover:border-blue-500/80 hover:bg-blue-500/5 shadow-2xs p-3.5 bg-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
             Total Near-Misses
           </span>
@@ -339,7 +339,7 @@ export function NearMissHazardsView() {
           </div>
         </Card>
 
-        <Card className="rounded-2xl border-border/80 shadow-2xs p-3.5 bg-card">
+        <Card className="rounded-2xl border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 shadow-2xs p-3.5 bg-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider block">
             On-Site Resolution Rate
           </span>
@@ -349,7 +349,7 @@ export function NearMissHazardsView() {
           </div>
         </Card>
 
-        <Card className="rounded-2xl border-border/80 shadow-2xs p-3.5 bg-card">
+        <Card className="rounded-2xl border ring-0 border-rose-500/45 hover:border-rose-500/80 hover:bg-rose-500/5 shadow-2xs p-3.5 bg-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <span className="text-[11px] font-bold text-rose-700 dark:text-rose-400 uppercase tracking-wider block">
             Boss Action Required
           </span>
@@ -359,7 +359,7 @@ export function NearMissHazardsView() {
           </div>
         </Card>
 
-        <Card className="rounded-2xl border-border/80 shadow-2xs p-3.5 bg-card">
+        <Card className="rounded-2xl border ring-0 border-amber-500/45 hover:border-amber-500/80 hover:bg-amber-500/5 shadow-2xs p-3.5 bg-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider block">
             Good Catch Rewards
           </span>
@@ -369,7 +369,7 @@ export function NearMissHazardsView() {
           </div>
         </Card>
 
-        <Card className="rounded-2xl border-border/80 shadow-2xs p-3.5 bg-card col-span-2 md:col-span-1">
+        <Card className="rounded-2xl border ring-0 border-primary/45 hover:border-primary/80 hover:bg-primary/5 shadow-2xs p-3.5 bg-card col-span-2 md:col-span-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <span className="text-[11px] font-bold text-primary uppercase tracking-wider block">
             Avoided Loss Valuation
           </span>
@@ -678,9 +678,11 @@ export function NearMissHazardsView() {
 
               {isLoading && records.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-16 text-center text-xs text-muted-foreground">
-                    <Loader2 className="size-7 mx-auto text-primary animate-spin mb-2" />
-                    <p className="font-bold text-foreground">Syncing live hazard records from Supabase...</p>
+                  <td colSpan={9} className="p-0">
+                    <GlobalLoader
+                      variant="inline"
+                      label="Syncing live hazard records from Supabase..."
+                    />
                   </td>
                 </tr>
               ) : filteredRecords.length === 0 ? (

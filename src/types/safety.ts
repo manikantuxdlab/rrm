@@ -67,6 +67,7 @@ export interface ToolboxTopic {
   durationMinutes: number
   lastCovered?: string
   status?: string
+  language?: Language
   keyHazards: string[]
   discussionPoints: string[]
   oshaStandard: string

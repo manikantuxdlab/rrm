@@ -120,7 +120,7 @@ export function ComplianceReportsView() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="bg-card border-border">
+        <Card className="bg-card border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardContent className="p-4 space-y-1">
             <span className="text-[11px] text-muted-foreground font-semibold uppercase">Daily Checklists Completed</span>
             <div className="text-2xl font-bold text-foreground">148 / 148</div>
@@ -128,15 +128,15 @@ export function ComplianceReportsView() {
           </CardContent>
         </Card>
 
-        <Card className="bg-card border-border">
+        <Card className="bg-card border ring-0 border-blue-500/45 hover:border-blue-500/80 hover:bg-blue-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardContent className="p-4 space-y-1">
             <span className="text-[11px] text-muted-foreground font-semibold uppercase">Toolbox Talk Attendees</span>
-            <div className="text-2xl font-bold text-foreground">486 Signatures</div>
+            <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">486 Signatures</div>
             <span className="text-[11px] text-muted-foreground">Digital Worker Verification</span>
           </CardContent>
         </Card>
 
-        <Card className="bg-card border-border">
+        <Card className="bg-card border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardContent className="p-4 space-y-1">
             <span className="text-[11px] text-muted-foreground font-semibold uppercase">Insurance Loss Ratio</span>
             <div className="text-2xl font-bold text-emerald-600">1.2%</div>
@@ -144,7 +144,7 @@ export function ComplianceReportsView() {
           </CardContent>
         </Card>
 
-        <Card className="bg-card border-border">
+        <Card className="bg-card border ring-0 border-primary/45 hover:border-primary/80 hover:bg-primary/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardContent className="p-4 space-y-1">
             <span className="text-[11px] text-muted-foreground font-semibold uppercase">Subcontractor Compliance</span>
             <div className="text-2xl font-bold text-primary">100%</div>

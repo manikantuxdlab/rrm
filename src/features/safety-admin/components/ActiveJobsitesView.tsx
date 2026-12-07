@@ -6,6 +6,7 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import {
@@ -48,7 +49,6 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  Loader2,
 } from "lucide-react"
 import { jobsitesService } from "@/services/jobsitesService"
 import { JobsiteDetailModal } from "./JobsiteDetailModal"
@@ -220,7 +220,7 @@ export function ActiveJobsitesView() {
 
       {/* KPI Stats Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
+        <Card className="border ring-0 border-primary/45 hover:border-primary/80 hover:bg-primary/5 py-2.5 px-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <div className="text-[11px] font-medium text-muted-foreground">Total Jobsites</div>
           <div className="text-lg font-bold text-foreground mt-0.5">{totalSites} Sites</div>
           <div className="text-[10px] text-muted-foreground mt-0.5">
@@ -228,21 +228,21 @@ export function ActiveJobsitesView() {
           </div>
         </Card>
 
-        <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
+        <Card className="border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 py-2.5 px-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <div className="text-[11px] font-medium text-muted-foreground">Active Construction Sites</div>
-          <div className="text-lg font-bold text-foreground mt-0.5">{activeSitesCount} Active</div>
+          <div className="text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">{activeSitesCount} Active</div>
           <div className="text-[10px] text-emerald-600 font-medium mt-0.5">Emergency EAPs synced</div>
         </Card>
 
-        <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
+        <Card className="border ring-0 border-amber-500/45 hover:border-amber-500/80 hover:bg-amber-500/5 py-2.5 px-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <div className="text-[11px] font-medium text-muted-foreground">Paused / Standby</div>
-          <div className="text-lg font-bold text-foreground mt-0.5">{pausedSitesCount} On Hold</div>
+          <div className="text-lg font-bold text-amber-600 dark:text-amber-400 mt-0.5">{pausedSitesCount} On Hold</div>
           <div className="text-[10px] text-muted-foreground mt-0.5">Temporary inactive scope</div>
         </Card>
 
-        <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
+        <Card className="border ring-0 border-blue-500/45 hover:border-blue-500/80 hover:bg-blue-500/5 py-2.5 px-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <div className="text-[11px] font-medium text-muted-foreground">Active Crew on Field</div>
-          <div className="text-lg font-bold text-foreground mt-0.5">{totalCrews} Workers</div>
+          <div className="text-lg font-bold text-blue-600 dark:text-blue-400 mt-0.5">{totalCrews} Workers</div>
           <div className="text-[10px] text-muted-foreground mt-0.5">Live field deployment</div>
         </Card>
       </div>
@@ -324,10 +324,7 @@ export function ActiveJobsitesView() {
 
       {/* Main Content Area */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center p-16 space-y-3 bg-card border border-border/60 rounded-xl">
-          <Loader2 className="size-6 animate-spin text-primary" />
-          <p className="text-xs text-muted-foreground font-medium">Loading jobsites & safety plans...</p>
-        </div>
+        <GlobalLoader label="Loading jobsites & safety plans..." />
       ) : loadError ? (
         <div className="p-6 bg-destructive/5 border border-destructive/20 rounded-xl text-center space-y-2">
           <p className="text-xs text-destructive font-semibold">{loadError}</p>

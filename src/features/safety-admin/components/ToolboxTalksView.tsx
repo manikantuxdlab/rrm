@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { DataTablePagination } from "@/components/ui/data-table-global"
@@ -48,6 +49,8 @@ import {
   parseSectionsFromText,
 } from "@/lib/toolboxTalkParser"
 import { ToolboxImportModal } from "./ToolboxImportModal"
+import { CompanyMultiSelectDropdown } from "./CompanyMultiSelectDropdown"
+import { translateText } from "@/lib/translateText"
 import {
   MessageSquareCheck,
   CheckCircle2,
@@ -67,31 +70,34 @@ import {
   Save,
   MoreVertical,
   UploadCloud,
-  Globe,
 } from "lucide-react"
 
 interface TopicFormState {
   number: number
   status: "active" | "inactive"
+  language: "en" | "es"
   titleEn: string
   titleEs: string
   oshaStandard: string
   trade: string
   durationMinutes: number
   assignedCompanies: string[]
-  structuredContent: string
+  contentEn: string
+  contentEs: string
 }
 
 const DEFAULT_FORM_STATE: TopicFormState = {
   number: 1,
   status: "active",
+  language: "en",
   titleEn: "",
   titleEs: "",
   oshaStandard: "29 CFR 1926",
   trade: TOOLBOX_TRADES_LIST[0] || "General Contractor",
   durationMinutes: 15,
   assignedCompanies: [],
-  structuredContent: "",
+  contentEn: "",
+  contentEs: "",
 }
 
 export function ToolboxTalksView({
@@ -131,6 +137,8 @@ export function ToolboxTalksView({
   const [editingTopic, setEditingTopic] = React.useState<ToolboxTopic | null>(null)
   const [formState, setFormState] = React.useState<TopicFormState>(DEFAULT_FORM_STATE)
   const [isSaving, setIsSaving] = React.useState(false)
+  const [isTranslating, setIsTranslating] = React.useState(false)
+  const autoTranslatedFieldsRef = React.useRef<{ title?: "en" | "es"; content?: "en" | "es" }>({})
   const [isImportOpen, setIsImportOpen] = React.useState(false)
 
   const fetchAndSetData = React.useCallback(async () => {
@@ -208,24 +216,31 @@ export function ToolboxTalksView({
 
   const handleOpenView = (topic: ToolboxTopic) => {
     setViewingTopic(topic)
-    setDrawerLang("en")
+    setDrawerLang(topic.language === "es" ? "es" : "en")
     setIsViewSheetOpen(true)
   }
 
   const handleOpenEdit = (topic: ToolboxTopic, e?: React.MouseEvent) => {
     if (e) e.stopPropagation()
     const effectiveSections = getEffectiveSections(topic)
+    const formattedContent = formatSectionsToText(effectiveSections)
+    const lang: "en" | "es" = topic.language === "es" ? "es" : "en"
+    const enVal = topic.titleEn || ""
+    const esVal = topic.titleEs && topic.titleEs !== topic.titleEn ? topic.titleEs : (lang === "es" ? topic.titleEs || topic.titleEn || "" : "")
+    autoTranslatedFieldsRef.current = {}
     setEditingTopic(topic)
     setFormState({
       number: topic.number,
       status: topic.status === "inactive" ? "inactive" : "active",
-      titleEn: topic.titleEn || "",
-      titleEs: topic.titleEs || "",
+      language: lang,
+      titleEn: enVal,
+      titleEs: esVal,
       oshaStandard: topic.oshaStandard || "29 CFR 1926",
       trade: topic.trade || TOOLBOX_TRADES_LIST[0],
       durationMinutes: topic.durationMinutes || 15,
       assignedCompanies: topic.assignedCompanies || [],
-      structuredContent: formatSectionsToText(effectiveSections),
+      contentEn: lang === "en" ? formattedContent : "",
+      contentEs: lang === "es" ? formattedContent : "",
     })
     setIsViewSheetOpen(false)
     setFormMode("edit")
@@ -233,6 +248,7 @@ export function ToolboxTalksView({
 
   const handleOpenAdd = () => {
     const nextNumber = topics.length > 0 ? Math.max(...topics.map((t) => t.number)) + 1 : 1
+    autoTranslatedFieldsRef.current = {}
     setEditingTopic(null)
     setFormState({
       ...DEFAULT_FORM_STATE,
@@ -244,30 +260,77 @@ export function ToolboxTalksView({
     setFormMode("add")
   }
 
-  const toggleFormCompany = (companyName: string) => {
-    setFormState((prev) => ({
-      ...prev,
-      assignedCompanies: prev.assignedCompanies.includes(companyName)
-        ? prev.assignedCompanies.filter((c) => c !== companyName)
-        : [...prev.assignedCompanies, companyName],
-    }))
+  const handleSwitchFormLanguage = async (nextLang: "en" | "es") => {
+    if (nextLang === formState.language || isTranslating) return
+
+    const srcLang = formState.language
+    const srcTitle = (srcLang === "es" ? formState.titleEs : formState.titleEn).trim()
+    const srcContent = (srcLang === "es" ? formState.contentEs : formState.contentEn).trim()
+    const targetTitle = (nextLang === "es" ? formState.titleEs : formState.titleEn).trim()
+    const targetContent = (nextLang === "es" ? formState.contentEs : formState.contentEn).trim()
+
+    const shouldTranslateTitle =
+      Boolean(srcTitle) && (!targetTitle || targetTitle.toLowerCase() === srcTitle.toLowerCase())
+    const shouldTranslateContent =
+      Boolean(srcContent) && (!targetContent || targetContent.trim() === srcContent.trim())
+
+    setFormState((prev) => ({ ...prev, language: nextLang }))
+
+    if (!shouldTranslateTitle && !shouldTranslateContent) return
+
+    setIsTranslating(true)
+    try {
+      const titlePromise = shouldTranslateTitle
+        ? translateText(srcTitle, srcLang, nextLang).then((translatedTitle) => {
+            autoTranslatedFieldsRef.current.title = nextLang
+            setFormState((prev) => ({
+              ...prev,
+              titleEn: nextLang === "en" ? translatedTitle : prev.titleEn,
+              titleEs: nextLang === "es" ? translatedTitle : prev.titleEs,
+            }))
+          })
+        : Promise.resolve()
+
+      const contentPromise = shouldTranslateContent
+        ? translateText(srcContent, srcLang, nextLang).then((translatedContent) => {
+            autoTranslatedFieldsRef.current.content = nextLang
+            setFormState((prev) => ({
+              ...prev,
+              contentEn: nextLang === "en" ? translatedContent : prev.contentEn,
+              contentEs: nextLang === "es" ? translatedContent : prev.contentEs,
+            }))
+          })
+        : Promise.resolve()
+
+      await Promise.all([titlePromise, contentPromise])
+    } finally {
+      setIsTranslating(false)
+    }
   }
 
   const handleSaveForm = async () => {
-    if (!formState.titleEn.trim()) {
+    const activeTitle = (formState.language === "es" ? formState.titleEs : formState.titleEn).trim()
+    const fallbackTitle = (formState.language === "es" ? formState.titleEn : formState.titleEs).trim()
+    const cleanTitle = activeTitle || fallbackTitle
+    if (!cleanTitle) {
       toast.warning("Please provide a Topic Title.")
       return
     }
     setIsSaving(true)
     try {
-      const sections = parseSectionsFromText(formState.structuredContent)
+      const activeContent =
+        (formState.language === "es"
+          ? formState.contentEs || formState.contentEn
+          : formState.contentEn || formState.contentEs) || ""
+      const sections = parseSectionsFromText(activeContent)
       const derived = deriveLegacyFieldsFromSections(sections)
 
       const payload: Omit<ToolboxTopic, "id"> = {
         number: Number(formState.number) || 1,
         status: formState.status,
-        titleEn: formState.titleEn.trim(),
-        titleEs: formState.titleEs.trim() || formState.titleEn.trim(),
+        language: formState.language,
+        titleEn: formState.titleEn.trim() || cleanTitle,
+        titleEs: formState.titleEs.trim() || cleanTitle,
         oshaStandard: formState.oshaStandard.trim(),
         trade: formState.trade.trim() || TOOLBOX_TRADES_LIST[0],
         durationMinutes: Number(formState.durationMinutes) || 15,
@@ -337,7 +400,7 @@ export function ToolboxTalksView({
       toast.success(
         companiesToAssign.length > 0
           ? `Assigned ${selectedTopicIds.length} topics to ${companiesToAssign.join(", ")}.`
-          : `Set ${selectedTopicIds.length} topics to Global (All Companies).`
+          : `Assigned ${selectedTopicIds.length} topics to All Companies.`
       )
       setSelectedTopicIds([])
       await loadData()
@@ -413,9 +476,12 @@ export function ToolboxTalksView({
     )
   }, [submissions, searchQuery])
 
+  const activeFormContent =
+    formState.language === "es" ? formState.contentEs : formState.contentEn
+
   const formWordCount = React.useMemo(
-    () => countLiteralWords(formState.structuredContent),
-    [formState.structuredContent]
+    () => countLiteralWords(activeFormContent),
+    [activeFormContent]
   )
 
   return (
@@ -463,35 +529,24 @@ export function ToolboxTalksView({
           </div>
 
           {activeTab === "library" && (
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setIsImportOpen(true)}
-                className="text-xs h-8.5 rounded-xl gap-1.5 font-semibold cursor-pointer"
-              >
-                <UploadCloud className="size-3.5 text-primary" />
-                Import Library
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleOpenAdd}
-                className="text-xs h-8.5 rounded-xl gap-1.5 bg-primary text-white font-bold cursor-pointer shadow-xs"
-              >
-                <Plus className="size-3.5" />
-                Add Topic
-              </Button>
-            </>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setIsImportOpen(true)}
+              className="text-xs h-8.5 rounded-xl gap-1.5 font-semibold cursor-pointer"
+            >
+              <UploadCloud className="size-3.5 text-primary" />
+              Import Library
+            </Button>
           )}
         </div>
       </div>
 
       {isLoading ? (
-        <div className="p-16 text-center space-y-3">
-          <Loader2 className="size-8 animate-spin mx-auto text-primary" />
-          <p className="text-sm font-semibold text-foreground">Syncing data with Supabase...</p>
-          <p className="text-xs text-muted-foreground">Loading topics and signed field records</p>
-        </div>
+        <GlobalLoader
+          label="Syncing data with Supabase..."
+          sublabel="Loading topics and signed field records"
+        />
       ) : activeTab === "library" ? (
         <div className="space-y-4">
           {/* Controls Bar: Search + Trade Filter + Company Filter + View Toggle */}
@@ -535,7 +590,7 @@ export function ToolboxTalksView({
                 className="h-9 px-3 rounded-xl border border-input bg-background text-xs font-medium max-w-[230px]"
               >
                 <option value="all">All Companies (Filter)</option>
-                <option value="global">Global (Unassigned / All)</option>
+                <option value="global">Unassigned (All Companies)</option>
                 {companies.map((c) => (
                   <option key={c.id} value={c.name}>
                     {c.name}
@@ -544,37 +599,48 @@ export function ToolboxTalksView({
               </select>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
               <div className="text-xs text-muted-foreground whitespace-nowrap">
                 Showing <strong className="text-foreground">{filteredTopics.length}</strong> topics
               </div>
 
-              <div className="inline-flex rounded-xl border border-border bg-muted/60 p-0.5 text-xs">
+              <div className="inline-flex rounded-xl border border-border bg-muted/60 p-0.5 text-xs shrink-0">
                 <button
                   type="button"
+                  title="Table View"
+                  aria-label="Table View"
                   onClick={() => setLibraryViewMode("table")}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                  className={`flex items-center justify-center p-1.5 rounded-lg transition-all cursor-pointer ${
                     libraryViewMode === "table"
                       ? "bg-card text-foreground shadow-xs border border-border/80"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <List className="size-3.5" />
-                  <span>Table View</span>
                 </button>
                 <button
                   type="button"
+                  title="Card View"
+                  aria-label="Card View"
                   onClick={() => setLibraryViewMode("grid")}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                  className={`flex items-center justify-center p-1.5 rounded-lg transition-all cursor-pointer ${
                     libraryViewMode === "grid"
                       ? "bg-card text-foreground shadow-xs border border-border/80"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <LayoutGrid className="size-3.5" />
-                  <span>Card View</span>
                 </button>
               </div>
+
+              <Button
+                size="sm"
+                onClick={handleOpenAdd}
+                className="text-xs h-8.5 rounded-xl gap-1.5 bg-primary text-white font-bold cursor-pointer shadow-xs shrink-0"
+              >
+                <Plus className="size-3.5" />
+                Add Topic
+              </Button>
             </div>
           </div>
 
@@ -612,7 +678,7 @@ export function ToolboxTalksView({
                   onClick={() => handleBulkAssignCompany([])}
                   className="h-8 px-2.5 text-xs cursor-pointer"
                 >
-                  Set Global (All)
+                  Assign All Companies
                 </Button>
                 <Button
                   size="xs"
@@ -675,7 +741,7 @@ export function ToolboxTalksView({
                         />
                       </TableHead>
                       <TableHead className="w-[80px] font-bold">Topic #</TableHead>
-                      <TableHead className="font-bold">Topic Title (EN / ES)</TableHead>
+                      <TableHead className="font-bold">Topic Title</TableHead>
                       <TableHead className="font-bold">Trade Division</TableHead>
                       <TableHead className="font-bold">Company Assignment</TableHead>
                       <TableHead className="font-bold">OSHA / Words</TableHead>
@@ -721,10 +787,17 @@ export function ToolboxTalksView({
                           </TableCell>
 
                           <TableCell>
-                            <div className="font-bold text-xs text-foreground group-hover:text-primary transition-colors leading-snug">
-                              {topic.titleEn}
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-xs text-foreground group-hover:text-primary transition-colors leading-snug">
+                                {topic.language === "es" ? (topic.titleEs || topic.titleEn) : topic.titleEn}
+                              </span>
+                              {topic.language === "es" && (
+                                <Badge variant="outline" className="text-[9px] font-mono px-1.5 py-0 border-amber-500/35 text-amber-700 dark:text-amber-300 bg-amber-500/10 shrink-0">
+                                  ES
+                                </Badge>
+                              )}
                             </div>
-                            {topic.titleEs && topic.titleEs !== topic.titleEn && (
+                            {topic.language !== "es" && topic.titleEs && topic.titleEs !== topic.titleEn && (
                               <div className="text-[11px] text-muted-foreground italic truncate max-w-md mt-0.5">
                                 {topic.titleEs}
                               </div>
@@ -739,8 +812,8 @@ export function ToolboxTalksView({
 
                           <TableCell>
                             {assigned.length === 0 ? (
-                              <Badge variant="outline" className="text-[10px] gap-1 text-muted-foreground">
-                                <Globe className="size-2.5" /> Global (All)
+                              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                                All Companies
                               </Badge>
                             ) : (
                               <div className="flex flex-wrap gap-1 max-w-[200px]">
@@ -903,8 +976,13 @@ export function ToolboxTalksView({
                           </button>
                         </div>
 
-                        <CardTitle className="text-sm font-bold text-foreground group-hover:text-primary transition-colors leading-snug">
-                          {topic.titleEn}
+                        <CardTitle className="text-sm font-bold text-foreground group-hover:text-primary transition-colors leading-snug flex items-center justify-between gap-2">
+                          <span>{topic.language === "es" ? (topic.titleEs || topic.titleEn) : topic.titleEn}</span>
+                          {topic.language === "es" && (
+                            <Badge variant="outline" className="text-[9px] font-mono px-1.5 py-0 border-amber-500/35 text-amber-700 dark:text-amber-300 bg-amber-500/10 shrink-0">
+                              ES
+                            </Badge>
+                          )}
                         </CardTitle>
 
                         <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/50 text-[10.5px] text-muted-foreground">
@@ -914,7 +992,7 @@ export function ToolboxTalksView({
                           <span>•</span>
                           <span>{topic.trade}</span>
                           <span>•</span>
-                          <span>{assigned.length === 0 ? "Global" : `${assigned.length} Co.`}</span>
+                          <span>{assigned.length === 0 ? "All Companies" : `${assigned.length} Co.`}</span>
                         </div>
                       </CardHeader>
 
@@ -989,27 +1067,29 @@ export function ToolboxTalksView({
               <div className="inline-flex rounded-xl border border-border bg-muted/60 p-0.5 text-xs">
                 <button
                   type="button"
+                  title="Table View"
+                  aria-label="Table View"
                   onClick={() => setRostersViewMode("table")}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                  className={`flex items-center justify-center p-1.5 rounded-lg transition-all cursor-pointer ${
                     rostersViewMode === "table"
                       ? "bg-card text-foreground shadow-xs border border-border/80"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <List className="size-3.5" />
-                  <span>Table View</span>
                 </button>
                 <button
                   type="button"
+                  title="Card View"
+                  aria-label="Card View"
                   onClick={() => setRostersViewMode("grid")}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                  className={`flex items-center justify-center p-1.5 rounded-lg transition-all cursor-pointer ${
                     rostersViewMode === "grid"
                       ? "bg-card text-foreground shadow-xs border border-border/80"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <LayoutGrid className="size-3.5" />
-                  <span>Card View</span>
                 </button>
               </div>
             </div>
@@ -1332,8 +1412,8 @@ export function ToolboxTalksView({
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {!viewingTopic.assignedCompanies?.length ? (
-                      <Badge variant="outline" className="text-[10.5px] gap-1">
-                        <Globe className="size-3" /> Global (Visible to All Companies)
+                      <Badge variant="outline" className="text-[10.5px]">
+                        All Companies
                       </Badge>
                     ) : (
                       viewingTopic.assignedCompanies.map((c) => (
@@ -1436,30 +1516,85 @@ export function ToolboxTalksView({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="font-bold text-foreground text-xs block mb-1.5">Topic Title (EN):</label>
-                <Input
-                  placeholder="e.g. Cement Burn Prevention"
-                  value={formState.titleEn}
-                  onChange={(e) => setFormState((p) => ({ ...p, titleEn: e.target.value }))}
-                  className="h-10 text-xs rounded-xl font-medium"
-                />
+            {/* Single Topic Title + Language Toggle */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="font-bold text-foreground text-xs">
+                  Topic Title:
+                </label>
+
+                <div className="inline-flex items-center gap-2">
+                  <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1">
+                    {isTranslating && <Loader2 className="size-3 animate-spin text-primary" />}
+                    Language:
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Topic Language"
+                    className="inline-flex rounded-lg border border-border bg-muted/60 p-0.5 text-[11px]"
+                  >
+                    <button
+                      type="button"
+                      disabled={isTranslating}
+                      onClick={() => handleSwitchFormLanguage("en")}
+                      className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer disabled:opacity-70 ${
+                        formState.language === "en"
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      English
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isTranslating}
+                      onClick={() => handleSwitchFormLanguage("es")}
+                      className={`px-2.5 py-1 rounded-md font-bold transition-all cursor-pointer disabled:opacity-70 ${
+                        formState.language === "es"
+                          ? "bg-primary text-primary-foreground shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      Spanish
+                    </button>
+                  </div>
+                </div>
               </div>
-              <div>
-                <label className="font-bold text-foreground text-xs block mb-1.5">Topic Title (ES):</label>
-                <Input
-                  placeholder="Optional Spanish title"
-                  value={formState.titleEs}
-                  onChange={(e) => setFormState((p) => ({ ...p, titleEs: e.target.value }))}
-                  className="h-10 text-xs rounded-xl font-medium"
-                />
-              </div>
+
+              <Input
+                disabled={isTranslating}
+                placeholder={
+                  formState.language === "es"
+                    ? "e.g. Prevención de Quemaduras por Cemento"
+                    : "e.g. Cement Burn Prevention"
+                }
+                value={formState.language === "es" ? formState.titleEs : formState.titleEn}
+                onChange={(e) => {
+                  const val = e.target.value
+                  const curLang = formState.language
+                  const otherLang: "en" | "es" = curLang === "es" ? "en" : "es"
+                  if (autoTranslatedFieldsRef.current.title === curLang) {
+                    autoTranslatedFieldsRef.current.title = undefined
+                  }
+                  const clearAutoOther = autoTranslatedFieldsRef.current.title === otherLang
+                  if (clearAutoOther) {
+                    autoTranslatedFieldsRef.current.title = undefined
+                  }
+                  setFormState((p) => ({
+                    ...p,
+                    titleEn:
+                      curLang === "en" ? val : clearAutoOther ? "" : p.titleEn,
+                    titleEs:
+                      curLang === "es" ? val : clearAutoOther ? "" : p.titleEs,
+                  }))
+                }}
+                className="h-10 text-xs rounded-xl font-medium"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="font-bold text-foreground text-xs block mb-1.5">Trade Division (21 Trades):</label>
+                <label className="font-bold text-foreground text-xs block mb-1.5">Trade Division:</label>
                 <select
                   value={formState.trade}
                   onChange={(e) => setFormState((p) => ({ ...p, trade: e.target.value }))}
@@ -1484,10 +1619,10 @@ export function ToolboxTalksView({
             </div>
 
             {/* Assign by Company */}
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="font-bold text-foreground text-xs">
-                  Assign to Companies ({formState.assignedCompanies.length === 0 ? "Global / All" : `${formState.assignedCompanies.length} selected`})
+                  Assign to Companies
                 </label>
                 {formState.assignedCompanies.length > 0 && (
                   <button
@@ -1495,36 +1630,23 @@ export function ToolboxTalksView({
                     onClick={() => setFormState((p) => ({ ...p, assignedCompanies: [] }))}
                     className="text-[11px] text-primary hover:underline cursor-pointer"
                   >
-                    Clear (Make Global)
+                    Reset to All Companies
                   </button>
                 )}
               </div>
-              <div className="flex flex-wrap gap-1.5 p-3 rounded-2xl border border-input bg-muted/20 max-h-28 overflow-y-auto">
-                {companies.map((c) => {
-                  const selected = formState.assignedCompanies.includes(c.name)
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => toggleFormCompany(c.name)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
-                        selected
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "bg-background text-muted-foreground border-border hover:text-foreground"
-                      }`}
-                    >
-                      {c.name}
-                    </button>
-                  )
-                })}
-              </div>
+              <CompanyMultiSelectDropdown
+                companies={companies}
+                selectedCompanies={formState.assignedCompanies}
+                onChange={(next) => setFormState((p) => ({ ...p, assignedCompanies: next }))}
+                triggerClassName="h-10 w-full justify-between rounded-xl border-input bg-background px-3 text-xs font-medium text-foreground hover:bg-muted/30 cursor-pointer"
+              />
             </div>
 
             {/* Structured Content (Heading + Bullet Points) */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="font-bold text-foreground text-xs">
-                  Full Talk Content (Headings + Bullet Points)
+                  Full Talk Content
                 </label>
                 <Badge
                   variant="outline"
@@ -1539,10 +1661,33 @@ export function ToolboxTalksView({
               </div>
               <textarea
                 rows={12}
-                value={formState.structuredContent}
-                onChange={(e) => setFormState((p) => ({ ...p, structuredContent: e.target.value }))}
-                placeholder={`Why this matters\n• Bullet point 1\n• Bullet point 2\n\nHealth hazards\n• Bullet point 1\n\nDiscussion question\n• Question for crew`}
-                className="w-full rounded-2xl border border-input bg-background/50 p-3.5 text-xs font-normal leading-relaxed focus:bg-background focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-y shadow-2xs"
+                disabled={isTranslating}
+                value={activeFormContent}
+                onChange={(e) => {
+                  const val = e.target.value
+                  const curLang = formState.language
+                  const otherLang: "en" | "es" = curLang === "es" ? "en" : "es"
+                  if (autoTranslatedFieldsRef.current.content === curLang) {
+                    autoTranslatedFieldsRef.current.content = undefined
+                  }
+                  const clearAutoOther = autoTranslatedFieldsRef.current.content === otherLang
+                  if (clearAutoOther) {
+                    autoTranslatedFieldsRef.current.content = undefined
+                  }
+                  setFormState((p) => ({
+                    ...p,
+                    contentEn:
+                      curLang === "en" ? val : clearAutoOther ? "" : p.contentEn,
+                    contentEs:
+                      curLang === "es" ? val : clearAutoOther ? "" : p.contentEs,
+                  }))
+                }}
+                placeholder={
+                  formState.language === "es"
+                    ? `Por qué esto importa\n• Punto clave 1\n• Punto clave 2\n\nRiesgos para la salud\n• Punto clave 1\n\nPregunta de discusión\n• Pregunta para la cuadrilla`
+                    : `Why this matters\n• Bullet point 1\n• Bullet point 2\n\nHealth hazards\n• Bullet point 1\n\nDiscussion question\n• Question for crew`
+                }
+                className="w-full rounded-2xl border border-input bg-background/50 p-3.5 text-xs font-normal leading-relaxed focus:bg-background focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all resize-y shadow-2xs disabled:opacity-70"
               />
             </div>
           </div>
@@ -1554,7 +1699,7 @@ export function ToolboxTalksView({
             <Button
               size="sm"
               onClick={handleSaveForm}
-              disabled={isSaving}
+              disabled={isSaving || isTranslating}
               className="text-xs bg-primary text-white font-bold gap-1.5 rounded-xl shadow-xs h-9 px-4"
             >
               {isSaving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}

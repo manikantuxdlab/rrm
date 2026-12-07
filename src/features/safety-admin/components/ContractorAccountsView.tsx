@@ -1,5 +1,6 @@
 import { toast } from "sonner"
 import * as React from "react"
+import { useSearchParams } from "react-router-dom"
 import DatePicker from "react-datepicker"
 import "react-datepicker/dist/react-datepicker.css"
 import {
@@ -10,6 +11,7 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { GlobalLoader } from "@/components/ui/global-loader"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -67,6 +69,7 @@ import {
   List,
 } from "lucide-react"
 import { RoutingSettingsModal } from "./RoutingSettingsModal"
+import { COIComplianceLogView } from "./COIComplianceLogView"
 
 const formatDate = (d?: string) => {
   if (!d) return "—"
@@ -81,7 +84,31 @@ const dateToIso = (d: Date | null) =>
     : ""
 
 
-export function ContractorAccountsView() {
+export function ContractorAccountsView({
+  defaultTab,
+}: {
+  defaultTab?: "directory" | "coi"
+} = {}) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [activeTab, setActiveTab] = React.useState<"directory" | "coi">(() => {
+    if (defaultTab) return defaultTab
+    return searchParams.get("tab") === "coi" || searchParams.get("action") === "new"
+      ? "coi"
+      : "directory"
+  })
+
+  const handleTabChange = (tab: "directory" | "coi") => {
+    setActiveTab(tab)
+    const next = new URLSearchParams(searchParams)
+    if (tab === "coi") {
+      next.set("tab", "coi")
+    } else {
+      next.delete("tab")
+      next.delete("action")
+    }
+    setSearchParams(next, { replace: true })
+  }
+
   // const [companies, setCompanies] = React.useState<ClientCompany[]>(MOCK_COMPANIES)
   const [companies, setCompanies] = React.useState<ClientCompany[]>([])
   const [loading, setLoading] = React.useState(true)
@@ -266,47 +293,106 @@ const handleDeleteCompany = async (comp: ClientCompany) => {
   return (
   <div className="space-y-6">
     {/* Header Bar */}
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-4">
+    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-border/60 pb-4">
       <div>
         <h2 className="text-xl font-bold text-foreground flex items-center gap-2">
           <Building className="size-6 text-primary" />
-          Subcontractors & Trade Vendor Accounts
+          Subcontractors &amp; COI Compliance
         </h2>
         <p className="text-xs text-muted-foreground mt-1">
-          Onboard and manage subcontractor trade companies, maintain ACORD 25 insurance policies, and routing destinations
+          Manage subcontractor trade companies, insurance policies, live On-Site tracking, and COI verification
         </p>
       </div>
-      <div className="flex items-center gap-2">
-        <Button
-          onClick={handleOpenCreate}
-          className="h-10 px-4 text-sm font-semibold gap-2 bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm hover:shadow transition-all cursor-pointer rounded-lg"
+      <div className="inline-flex rounded-xl border border-border bg-muted/60 p-1 text-xs shrink-0 self-start lg:self-center">
+        <button
+          type="button"
+          onClick={() => handleTabChange("directory")}
+          className={`px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer whitespace-nowrap ${
+            activeTab === "directory"
+              ? "bg-card text-foreground shadow-xs border border-border/70"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
         >
-          <Plus className="size-4 shrink-0" />
-          <span>Onboard Subcontractor</span>
-        </Button>
+          Subcontractor Directory
+        </button>
+        <button
+          type="button"
+          onClick={() => handleTabChange("coi")}
+          className={`px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer whitespace-nowrap ${
+            activeTab === "coi"
+              ? "bg-card text-foreground shadow-xs border border-border/70"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          COI Compliance &amp; On-Site
+        </button>
       </div>
     </div>
 
+    {activeTab === "coi" ? (
+      <COIComplianceLogView embedded />
+    ) : (
+      <>
+
     
 
-    {/* KPI Cards (Slim & Compact) */}
+    {/* KPI Cards */}
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-      <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
-        <div className="text-[11px] font-medium text-muted-foreground">Active Insured Contractors</div>
-        <div className="text-lg font-bold text-foreground mt-0.5">{companies.length} Companies</div>
-        <div className="text-[10px] text-emerald-600 font-medium mt-0.5">100% active policy binders</div>
+      <Card className="shadow-none py-0 gap-0 border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+        <CardHeader className="p-3 pb-1 flex flex-row items-center justify-between space-y-0">
+          <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+            ACTIVE INSURED CONTRACTORS
+          </span>
+          <div className="size-7 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <Building2 className="size-3.5" />
+          </div>
+        </CardHeader>
+        <CardContent className="p-3 pt-0">
+          <div className="text-2xl font-bold tracking-tight text-foreground">
+            {companies.length} Companies
+          </div>
+          <div className="text-[11px] text-emerald-600 font-medium mt-0.5">
+            100% active policy binders
+          </div>
+        </CardContent>
       </Card>
 
-      <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
-        <div className="text-[11px] font-medium text-muted-foreground">Average Safety Rating</div>
-        <div className="text-lg font-bold text-foreground mt-0.5">97.2% Compliance</div>
-        <div className="text-[10px] text-muted-foreground mt-0.5">Top tier group captive rating</div>
+      <Card className="shadow-none py-0 gap-0 border ring-0 border-primary/45 hover:border-primary/80 hover:bg-primary/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+        <CardHeader className="p-3 pb-1 flex flex-row items-center justify-between space-y-0">
+          <span className="text-xs font-semibold text-primary">
+            AVERAGE SAFETY RATING
+          </span>
+          <div className="size-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+            <ShieldCheck className="size-3.5" />
+          </div>
+        </CardHeader>
+        <CardContent className="p-3 pt-0">
+          <div className="text-2xl font-bold tracking-tight text-foreground">
+            97.2% Compliance
+          </div>
+          <div className="text-[11px] text-muted-foreground mt-0.5">
+            Top tier group captive rating
+          </div>
+        </CardContent>
       </Card>
 
-      <Card className="border-border py-2.5 px-3.5 flex flex-col justify-between">
-        <div className="text-[11px] font-medium text-muted-foreground">Automated Email Routing</div>
-        <div className="text-lg font-bold text-foreground mt-0.5">100% Configured</div>
-        <div className="text-[10px] text-muted-foreground mt-0.5">Instant delivery to directors & brokers</div>
+      <Card className="shadow-none py-0 gap-0 border ring-0 border-blue-500/45 hover:border-blue-500/80 hover:bg-blue-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+        <CardHeader className="p-3 pb-1 flex flex-row items-center justify-between space-y-0">
+          <span className="text-xs font-semibold text-blue-700 dark:text-blue-400">
+            AUTOMATED EMAIL ROUTING
+          </span>
+          <div className="size-7 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+            <Mail className="size-3.5" />
+          </div>
+        </CardHeader>
+        <CardContent className="p-3 pt-0">
+          <div className="text-2xl font-bold tracking-tight text-foreground">
+            100% Configured
+          </div>
+          <div className="text-[11px] text-muted-foreground mt-0.5">
+            Instant delivery to directors &amp; brokers
+          </div>
+        </CardContent>
       </Card>
     </div>
 
@@ -334,40 +420,47 @@ const handleDeleteCompany = async (comp: ClientCompany) => {
         </div>
 
         {/* Table / Grid Toggle */}
-        <div className="flex items-center border border-border rounded-lg p-0.5 bg-muted/40 shrink-0">
+        <div className="flex items-center border border-border rounded-lg p-0.5 bg-muted/40 shrink-0 h-9">
           <button
             type="button"
             onClick={() => setViewMode("table")}
-            className={`px-2.5 py-1 text-xs font-medium rounded-md flex items-center gap-1.5 transition-all cursor-pointer ${viewMode === "table"
+            className={`p-1.5 rounded-md flex items-center justify-center transition-all cursor-pointer ${viewMode === "table"
               ? "bg-background text-foreground shadow-xs font-semibold"
               : "text-muted-foreground hover:text-foreground"
               }`}
             title="Table View"
+            aria-label="Table View"
           >
             <List className="size-3.5" />
-            <span className="hidden sm:inline">Table</span>
           </button>
           <button
             type="button"
             onClick={() => setViewMode("grid")}
-            className={`px-2.5 py-1 text-xs font-medium rounded-md flex items-center gap-1.5 transition-all cursor-pointer ${viewMode === "grid"
+            className={`p-1.5 rounded-md flex items-center justify-center transition-all cursor-pointer ${viewMode === "grid"
               ? "bg-background text-foreground shadow-xs font-semibold"
               : "text-muted-foreground hover:text-foreground"
               }`}
             title="Grid Card View"
+            aria-label="Grid Card View"
           >
             <LayoutGrid className="size-3.5" />
-            <span>Grid</span>
           </button>
         </div>
+
+        <Button
+          onClick={handleOpenCreate}
+          size="sm"
+          className="h-9 px-3.5 text-xs font-semibold gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs cursor-pointer rounded-xl shrink-0"
+        >
+          <Plus className="size-3.5 shrink-0" />
+          <span>Onboard Subcontractor</span>
+        </Button>
       </div>
     </div>
 
     {/* Conditional Rendering: Grid View vs Open-Sided Table */}
     {loading ? (
-      <div className="p-12 text-center text-muted-foreground text-xs border rounded-xl bg-card">
-        Loading contractor accounts...
-      </div>
+      <GlobalLoader label="Loading contractor accounts..." />
     ) : viewMode === "grid" ? (
       filteredCompanies.length === 0 ? (
         <div className="p-12 text-center text-muted-foreground text-xs border rounded-xl bg-card">
@@ -1012,6 +1105,8 @@ const handleDeleteCompany = async (comp: ClientCompany) => {
         )}
       </SheetContent>
     </Sheet>
+      </>
+    )}
 
     {/* Routing Configuration Modal */}
     <RoutingSettingsModal

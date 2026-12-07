@@ -63,7 +63,7 @@ export function CoiInsuranceView({
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card>
+        <Card className="border ring-0 border-primary/45 hover:border-primary/80 hover:bg-primary/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardHeader className="pb-2">
             <CardDescription>Active Subcontractors Monitored</CardDescription>
             <CardTitle className="text-2xl font-bold">
@@ -75,7 +75,7 @@ export function CoiInsuranceView({
           </CardFooter>
         </Card>
 
-        <Card>
+        <Card className="border ring-0 border-amber-500/45 hover:border-amber-500/80 hover:bg-amber-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardHeader className="pb-2">
             <CardDescription>Expiring Within 30 Days</CardDescription>
             <CardTitle className="text-2xl font-bold text-amber-600">1 Expiring</CardTitle>
@@ -85,7 +85,7 @@ export function CoiInsuranceView({
           </CardFooter>
         </Card>
 
-        <Card>
+        <Card className="border ring-0 border-emerald-500/45 hover:border-emerald-500/80 hover:bg-emerald-500/5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
           <CardHeader className="pb-2">
             <CardDescription>Instant Turnaround Speed</CardDescription>
             <CardTitle className="text-2xl font-bold text-emerald-600">&lt; 30 Seconds</CardTitle>

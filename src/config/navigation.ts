@@ -58,7 +58,7 @@ export const SAFETY_MODULES: NavModuleItem[] = [
     key: "subcontractors",
     title: "Subcontractors",
     url: "/companies",
-    description: "Trade contractors, vendor compliance matrix, active job allocations & COI tracking",
+    description: "Trade contractors, vendor directory, COI compliance, On-Site status & broker entry",
   },
   {
     key: "claims",
@@ -107,12 +107,6 @@ export const SAFETY_MODULES: NavModuleItem[] = [
     title: "Settings",
     url: "/settings",
     description: "Weekly briefing schedules, site locking rules and compliance policies",
-  },
-   {
-    key: "coi-compliance",
-    title: "Sub COI Log",
-    url: "/coi-compliance",
-    description: "Field-submitted subcontractor COI verifications, deficiencies & expiry tracking",
   },
   /*
   // Commented out per request:
