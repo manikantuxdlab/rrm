@@ -19,6 +19,7 @@ import {
   NearMissHazardsView,
   JhaAssessmentsView,
   ReferralsView,
+  ScheduledMeetingsView,
 } from "@/features/safety-admin"
 import type { SubmissionRecord } from "@/types"
 import { AttendanceView } from "@/features/safety-admin/components/AttendanceView"
@@ -156,6 +157,8 @@ export function AppRoutes({
       <Route path="/near-miss" element={<NearMissHazardsView />} />
       {/* Referrals */}
       <Route path="/referrals" element={<ReferralsView />} />
+      {/* Scheduled Google Meet Consultations */}
+      <Route path="/meetings" element={<ScheduledMeetingsView />} />
 
       {/* 10. FAQ Management */}
       <Route path="/faqs" element={<FaqManagementView />} />

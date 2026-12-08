@@ -32,6 +32,7 @@ import {
   HardHat,
   ShieldCheck,
   Gift,
+  Video,
 } from "lucide-react"
 import {
   SAFETY_MODULES,
@@ -59,6 +60,7 @@ const moduleIconMap: Record<string, React.ReactNode> = {
   jha: <ClipboardList className="size-5 shrink-0 text-primary" />,
   workforce: <AwardIcon className="size-5 shrink-0" />,
   referrals: <Gift className="size-5 shrink-0 text-amber-600" />,
+  meetings: <Video className="size-5 shrink-0 text-primary" />,
   faqs: <HelpCircle className="size-5 shrink-0" />,
   tickets: <LifeBuoy className="size-5 shrink-0" />,
   settings: <Settings className="size-5 shrink-0" />,

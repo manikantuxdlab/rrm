@@ -91,6 +91,12 @@ export const SAFETY_MODULES: NavModuleItem[] = [
     description: "Contractor referrals submitted by foremen, follow-up status & crew reward boxes",
   },
   {
+    key: "meetings",
+    title: "Meetings",
+    url: "/meetings",
+    description: "Broker consultations & scheduled Google Meet sessions booked from mobile",
+  },
+  {
     key: "faqs",
     title: "FAQ",
     url: "/faqs",
