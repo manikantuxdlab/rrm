@@ -19,17 +19,29 @@ import {
   AlertTriangle,
   Radio,
 } from "lucide-react"
-import type { JobSite } from "@/types"
+import type { JobSite, JobsiteSetupItemState, JobsiteTradeAssignment } from "@/types"
 
 interface Props {
   jobsite: JobSite | null
   open: boolean
+  tradeAssignments?: JobsiteTradeAssignment[]
+  setupStates?: JobsiteSetupItemState[]
+  onToggleTradeActive?: (jobsiteId: string, trade: string, nextActive: boolean) => void
   onClose: () => void
   onEdit: (jobsite: JobSite) => void
   onDelete: (jobsite: JobSite) => void
 }
 
-export function JobsiteDetailModal({ jobsite, open, onClose, onEdit, onDelete }: Props) {
+export function JobsiteDetailModal({
+  jobsite,
+  open,
+  tradeAssignments = [],
+  setupStates = [],
+  onToggleTradeActive,
+  onClose,
+  onEdit,
+  onDelete,
+}: Props) {
   if (!jobsite) return null
 
   return (
@@ -88,6 +100,63 @@ export function JobsiteDetailModal({ jobsite, open, onClose, onEdit, onDelete }:
               <div className="text-sm font-bold text-foreground">{jobsite.activeCrewCount} on site</div>
             </div>
           </div>
+
+          {/* Assigned Trades & Setup Readiness */}
+          {(tradeAssignments.length > 0 || setupStates.length > 0 || (jobsite.assignedTrades?.length ?? 0) > 0) && (
+            <div className="p-3.5 rounded-xl bg-muted/30 border border-border/70 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold text-foreground">
+                  Assigned Trades &amp; Active Today Status
+                </div>
+                {setupStates.length > 0 && (
+                  <Badge
+                    variant="outline"
+                    className={`text-[10px] font-semibold ${
+                      setupStates.every((s) => s.status === "completed")
+                        ? "border-emerald-500/35 text-emerald-700 bg-emerald-500/10"
+                        : "border-amber-500/40 text-amber-700 bg-amber-500/10"
+                    }`}
+                  >
+                    Setup: {setupStates.filter((s) => s.status === "completed").length}/{setupStates.length} Complete
+                  </Badge>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {tradeAssignments.length > 0
+                  ? tradeAssignments.map((ta) => (
+                      <button
+                        key={ta.id}
+                        type="button"
+                        onClick={() =>
+                          onToggleTradeActive?.(jobsite.id, ta.trade, !ta.isActiveToday)
+                        }
+                        title="Click to toggle Active Today for Daily Jobsite Checks"
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer ${
+                          ta.isActiveToday
+                            ? "border-emerald-500/45 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            : "border-border bg-card text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <span
+                          className={`size-1.5 rounded-full ${
+                            ta.isActiveToday ? "bg-emerald-500" : "bg-muted-foreground/40"
+                          }`}
+                        />
+                        <span>{ta.trade}</span>
+                        <span className="text-[9.5px] opacity-80">
+                          ({ta.isActiveToday ? "Active Today" : "Standby"})
+                        </span>
+                      </button>
+                    ))
+                  : (jobsite.assignedTrades || []).map((t) => (
+                      <Badge key={t} variant="outline" className="text-[11px]">
+                        {t}
+                      </Badge>
+                    ))}
+              </div>
+            </div>
+          )}
 
           {/* GC & Superintendent Contacts */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-muted/40 border border-border/60">

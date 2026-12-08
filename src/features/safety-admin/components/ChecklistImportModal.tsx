@@ -10,7 +10,12 @@ import {
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
-import type { ChecklistItem } from "@/types"
+import {
+  CHECKLIST_TRIGGER_LABELS,
+  V4_CHECKLIST_TRADES,
+  normalizeTradeToV4,
+} from "@/data/checklistV4Data"
+import type { ChecklistItem, ChecklistPhase, ChecklistTriggerType } from "@/types"
 import * as XLSX from "xlsx"
 import {
   UploadCloud,
@@ -34,7 +39,9 @@ export function ChecklistImportModal({
   onImport,
   currentSiteName,
 }: ChecklistImportModalProps) {
-  const [importMode, setImportMode] = React.useState<"replace" | "append">("replace")
+  const [importMode, setImportMode] = React.useState<"replace" | "append">("append")
+  const [defaultTrade, setDefaultTrade] = React.useState<string>("General Contractor")
+  const [defaultPhase, setDefaultPhase] = React.useState<ChecklistPhase>("daily_check")
   const [activeTab, setActiveTab] = React.useState<"file" | "paste">("file")
   const [pasteText, setPasteText] = React.useState("")
   const [parsedItems, setParsedItems] = React.useState<ChecklistItem[]>([])
@@ -71,14 +78,64 @@ export function ChecklistImportModal({
     return "housekeeping"
   }
 
-  // Parse raw text lines into checklist items
+  // Parse raw or structured V4 text lines into checklist items
   const parseRawText = (raw: string): ChecklistItem[] => {
     const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0)
     const items: ChecklistItem[] = []
 
+    let activeTrade = defaultTrade
+    let activePhase: ChecklistPhase = defaultPhase
+    let activeSection = ""
+    let activeTrigger: ChecklistTriggerType =
+      defaultPhase === "one_time_setup" ? "pre_work" : "daily_active"
+
     lines.forEach((line, idx) => {
-      // Strip leading numbers or bullets e.g. "1. ", "1) ", "- ", "* "
-      const cleanLine = line.replace(/^(\d+[\.\)]|\-|\*)\s*/, "").trim()
+      const lowerLine = line.toLowerCase()
+      const matchedTrade = V4_CHECKLIST_TRADES.find((t) => t.toLowerCase() === lowerLine)
+      if (matchedTrade) {
+        activeTrade = matchedTrade
+        activeSection = ""
+        return
+      }
+
+      if (lowerLine === "one-time jobsite setup") {
+        activePhase = "one_time_setup"
+        activeTrigger = "pre_work"
+        activeSection = "One-Time Jobsite Setup"
+        return
+      }
+      if (lowerLine === "daily jobsite checks") {
+        activePhase = "daily_check"
+        activeTrigger = "daily_active"
+        activeSection = "Daily Jobsite Checks"
+        return
+      }
+      if (lowerLine.startsWith("before a new phase")) {
+        activePhase = "daily_check"
+        activeTrigger = "before_new_phase"
+        activeSection = line
+        return
+      }
+      if (lowerLine.startsWith("when the applicable task or operation")) {
+        activePhase = "daily_check"
+        activeTrigger = "when_operation_occurs"
+        activeSection = line
+        return
+      }
+      if (lowerLine.startsWith("when an incident, near miss")) {
+        activePhase = "daily_check"
+        activeTrigger = "on_incident_or_defect"
+        activeSection = line
+        return
+      }
+      if (lowerLine.startsWith("on the applicable program or manufacturer schedule")) {
+        activePhase = "daily_check"
+        activeTrigger = "scheduled_renewal"
+        activeSection = line
+        return
+      }
+
+      const cleanLine = line.replace(/^(\d+[.)]|[-*•])\s*/, "").trim()
       if (!cleanLine) return
 
       let labelEn = cleanLine
@@ -86,18 +143,17 @@ export function ChecklistImportModal({
       let category: ChecklistItem["category"] = "housekeeping"
       let oshaRef = ""
 
-      // Check for delimiter like "|" or ";" or tab
       if (cleanLine.includes("|")) {
         const parts = cleanLine.split("|").map((p) => p.trim())
         labelEn = parts[0] || ""
         labelEs = parts[1] || ""
-        if (parts[2]) category = (parts[2].toLowerCase().replace(/\s+/g, "_") as any) || detectCategory(labelEn)
+        if (parts[2]) category = (parts[2].toLowerCase().replace(/\s+/g, "_") as ChecklistItem["category"]) || detectCategory(labelEn)
         if (parts[3]) oshaRef = parts[3]
       } else if (cleanLine.includes("\t")) {
         const parts = cleanLine.split("\t").map((p) => p.trim())
         labelEn = parts[0] || ""
         labelEs = parts[1] || ""
-        if (parts[2]) category = (parts[2].toLowerCase().replace(/\s+/g, "_") as any) || detectCategory(labelEn)
+        if (parts[2]) category = (parts[2].toLowerCase().replace(/\s+/g, "_") as ChecklistItem["category"]) || detectCategory(labelEn)
         if (parts[3]) oshaRef = parts[3]
       } else {
         category = detectCategory(labelEn)
@@ -105,6 +161,13 @@ export function ChecklistImportModal({
 
       items.push({
         id: `chk-imp-${Date.now().toString(36)}-${idx + 1}`,
+        tradeSpecific: activeTrade,
+        checklistPhase: activePhase,
+        sectionTitle:
+          activeSection ||
+          (activePhase === "one_time_setup" ? "One-Time Jobsite Setup" : "Daily Jobsite Checks"),
+        triggerType: activeTrigger,
+        revisitOnChange: activePhase === "one_time_setup",
         labelEn,
         labelEs: labelEs || labelEn,
         category,
@@ -137,14 +200,32 @@ export function ChecklistImportModal({
           throw new Error("JSON file must contain an array of checklist items or an object with an 'items' array.")
         }
 
-        const items: ChecklistItem[] = rawArray.map((row: any, i: number) => ({
-          id: row.id || `chk-${Date.now().toString(36)}-${i + 1}`,
-          labelEn: row.labelEn || row.label || row.title || row.description || `Inspection item #${i + 1}`,
-          labelEs: row.labelEs || row.labelEn || row.label || row.title || "",
-          category: row.category ? (row.category.toLowerCase().replace(/\s+/g, "_") as any) : detectCategory(row.labelEn || ""),
-          oshaRef: row.oshaRef || row.osha || "OSHA 1926",
-          status: "unanswered",
-        }))
+        const items: ChecklistItem[] = (rawArray as Record<string, unknown>[]).map((row, i) => {
+          const phase: ChecklistPhase =
+            row.checklistPhase === "one_time_setup" || row.phase === "one_time_setup"
+              ? "one_time_setup"
+              : defaultPhase
+          const labelEn = String(row.labelEn || row.label || row.title || row.description || `Inspection item #${i + 1}`)
+          const rawCategory = typeof row.category === "string" ? row.category : ""
+          return {
+            id: typeof row.id === "string" && row.id ? row.id : `chk-${Date.now().toString(36)}-${i + 1}`,
+            tradeSpecific: normalizeTradeToV4(String(row.tradeSpecific || row.trade || defaultTrade)),
+            checklistPhase: phase,
+            sectionTitle: String(row.sectionTitle || row.section || ""),
+            triggerType:
+              (row.triggerType as ChecklistTriggerType) ||
+              (phase === "one_time_setup" ? "pre_work" : "daily_active"),
+            renewalIntervalDays:
+              typeof row.renewalIntervalDays === "number" ? row.renewalIntervalDays : null,
+            revisitOnChange:
+              typeof row.revisitOnChange === "boolean" ? row.revisitOnChange : phase === "one_time_setup",
+            labelEn,
+            labelEs: String(row.labelEs || labelEn),
+            category: rawCategory ? (rawCategory.toLowerCase().replace(/\s+/g, "_") as ChecklistItem["category"]) : detectCategory(labelEn),
+            oshaRef: String(row.oshaRef || row.osha || "1926 Standard"),
+            status: "unanswered",
+          }
+        })
 
         setParsedItems(items)
       } else if (ext === "xlsx" || ext === "xls" || ext === "csv") {
@@ -152,16 +233,21 @@ export function ChecklistImportModal({
         const workbook = XLSX.read(buffer, { type: "array" })
         const sheetName = workbook.SheetNames[0]
         const worksheet = workbook.Sheets[sheetName]
-        const rows: any[] = XLSX.utils.sheet_to_json(worksheet, { header: 1 })
+        const rows = XLSX.utils.sheet_to_json<unknown[]>(worksheet, { header: 1 })
 
         if (!rows || rows.length === 0) {
           throw new Error("The spreadsheet is empty.")
         }
 
-        // Determine if row 0 is header
+        const headerCols = (rows[0] || []).map((c: unknown) => String(c || "").trim().toLowerCase())
+        const hasStructuredHeaders =
+          headerCols.includes("trade") &&
+          (headerCols.includes("labelen") || headerCols.includes("item") || headerCols.includes("description"))
+
         let startIndex = 0
-        const firstRowStr = (rows[0] || []).join(" ").toLowerCase()
+        const firstRowStr = headerCols.join(" ")
         if (
+          hasStructuredHeaders ||
           firstRowStr.includes("item") ||
           firstRowStr.includes("description") ||
           firstRowStr.includes("title") ||
@@ -176,15 +262,52 @@ export function ChecklistImportModal({
           const row = rows[i]
           if (!row || row.length === 0) continue
 
+          if (hasStructuredHeaders) {
+            const getCol = (...names: string[]) => {
+              const idx = headerCols.findIndex((h: string) => names.some((n) => h.includes(n)))
+              return idx >= 0 ? String(row[idx] ?? "").trim() : ""
+            }
+            const labelEn = getCol("labelen", "item", "description", "standard")
+            if (!labelEn) continue
+            const rawPhase = getCol("phase", "type").toLowerCase()
+            const phase: ChecklistPhase = rawPhase.includes("one") || rawPhase.includes("setup")
+              ? "one_time_setup"
+              : defaultPhase
+            const rawTrigger = getCol("trigger").toLowerCase() as ChecklistTriggerType
+            const renewalDaysNum = Number(getCol("renewal"))
+            items.push({
+              id: `chk-xls-${Date.now().toString(36)}-${i}`,
+              tradeSpecific: normalizeTradeToV4(getCol("trade") || defaultTrade),
+              checklistPhase: phase,
+              sectionTitle: getCol("section"),
+              triggerType:
+                rawTrigger in CHECKLIST_TRIGGER_LABELS
+                  ? rawTrigger
+                  : phase === "one_time_setup"
+                    ? "pre_work"
+                    : "daily_active",
+              renewalIntervalDays:
+                Number.isFinite(renewalDaysNum) && renewalDaysNum > 0 ? renewalDaysNum : null,
+              revisitOnChange: phase === "one_time_setup",
+              labelEn,
+              labelEs: getCol("labeles", "spanish") || labelEn,
+              category:
+                (getCol("category").toLowerCase().replace(/\s+/g, "_") as ChecklistItem["category"]) ||
+                detectCategory(labelEn),
+              oshaRef: getCol("osha") || "1926 Standard",
+              status: "unanswered",
+            })
+            continue
+          }
+
           const col0 = String(row[0] ?? "").trim()
           const col1 = String(row[1] ?? "").trim()
           const col2 = String(row[2] ?? "").trim()
           const col3 = String(row[3] ?? "").trim()
 
-          // If col0 is just a number like "1", then col1 is likely the label
           let labelEn = ""
           let labelEs = ""
-          let oshaRef = "OSHA 1926"
+          let oshaRef = "1926 Standard"
 
           if (/^\d+$/.test(col0) && col1) {
             labelEn = col1
@@ -198,6 +321,10 @@ export function ChecklistImportModal({
           if (labelEn) {
             items.push({
               id: `chk-xls-${Date.now().toString(36)}-${i}`,
+              tradeSpecific: defaultTrade,
+              checklistPhase: defaultPhase,
+              triggerType: defaultPhase === "one_time_setup" ? "pre_work" : "daily_active",
+              revisitOnChange: defaultPhase === "one_time_setup",
               labelEn,
               labelEs: labelEs || labelEn,
               category: detectCategory(labelEn),
@@ -221,9 +348,9 @@ export function ChecklistImportModal({
         }
         setParsedItems(items)
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("[ChecklistImportModal] parse error:", err)
-      setErrorMsg(err.message || "Failed to parse file. Please verify format.")
+      setErrorMsg(err instanceof Error ? err.message : "Failed to parse file. Please verify format.")
       setParsedItems([])
     } finally {
       setIsProcessing(false)
@@ -243,14 +370,18 @@ export function ChecklistImportModal({
       if (text.trim().startsWith("[") || text.trim().startsWith("{")) {
         const parsed = JSON.parse(text)
         const rawArray = Array.isArray(parsed) ? parsed : (parsed.items || parsed.checklist || [])
-        const items: ChecklistItem[] = rawArray.map((row: any, i: number) => ({
-          id: row.id || `chk-${Date.now().toString(36)}-${i + 1}`,
-          labelEn: row.labelEn || row.label || row.title || row.description || `Inspection item #${i + 1}`,
-          labelEs: row.labelEs || row.labelEn || "",
-          category: row.category ? (row.category.toLowerCase().replace(/\s+/g, "_") as any) : detectCategory(row.labelEn || ""),
-          oshaRef: row.oshaRef || "OSHA 1926",
-          status: "unanswered",
-        }))
+        const items: ChecklistItem[] = (rawArray as Record<string, unknown>[]).map((row, i) => {
+          const labelEn = String(row.labelEn || row.label || row.title || row.description || `Inspection item #${i + 1}`)
+          const rawCategory = typeof row.category === "string" ? row.category : ""
+          return {
+            id: typeof row.id === "string" && row.id ? row.id : `chk-${Date.now().toString(36)}-${i + 1}`,
+            labelEn,
+            labelEs: String(row.labelEs || labelEn),
+            category: rawCategory ? (rawCategory.toLowerCase().replace(/\s+/g, "_") as ChecklistItem["category"]) : detectCategory(labelEn),
+            oshaRef: String(row.oshaRef || "OSHA 1926"),
+            status: "unanswered",
+          }
+        })
         setParsedItems(items)
         return
       }
@@ -291,6 +422,35 @@ export function ChecklistImportModal({
         </DialogHeader>
 
         <div className="space-y-4 pt-2">
+          {/* Default Trade & Checklist Type */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-muted/30 border border-border/70">
+            <div className="space-y-1">
+              <Label className="text-[11px] font-semibold">Default Trade (if omitted in file)</Label>
+              <select
+                value={defaultTrade}
+                onChange={(e) => setDefaultTrade(e.target.value)}
+                className="w-full h-8.5 text-xs rounded-md border border-input bg-background px-2.5 text-foreground"
+              >
+                {V4_CHECKLIST_TRADES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-[11px] font-semibold">Default Checklist Type</Label>
+              <select
+                value={defaultPhase}
+                onChange={(e) => setDefaultPhase(e.target.value as ChecklistPhase)}
+                className="w-full h-8.5 text-xs rounded-md border border-input bg-background px-2.5 text-foreground"
+              >
+                <option value="one_time_setup">One-Time Jobsite Setup</option>
+                <option value="daily_check">Daily Jobsite Checks</option>
+              </select>
+            </div>
+          </div>
+
           {/* Tabs: Upload File vs Paste Text */}
           <div className="flex items-center gap-2 border-b border-border/60 pb-2">
             <button
@@ -430,10 +590,10 @@ export function ChecklistImportModal({
                 <table className="w-full text-xs text-left">
                   <thead className="bg-muted text-muted-foreground text-[10px] uppercase sticky top-0">
                     <tr>
-                      <th className="px-3 py-2 w-12 font-semibold">#</th>
-                      <th className="px-3 py-2 w-28 font-semibold">Category</th>
+                      <th className="px-3 py-2 w-10 font-semibold">#</th>
+                      <th className="px-3 py-2 w-36 font-semibold">Trade / Phase</th>
                       <th className="px-3 py-2 font-semibold">Inspection Standard (English)</th>
-                      <th className="px-3 py-2 font-semibold">Spanish Translation</th>
+                      <th className="px-3 py-2 w-28 font-semibold">Trigger</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
@@ -442,16 +602,21 @@ export function ChecklistImportModal({
                         <td className="px-3 py-2 font-mono text-muted-foreground text-[11px]">
                           {idx + 1}
                         </td>
-                        <td className="px-3 py-2">
-                          <Badge variant="outline" className="text-[9px] uppercase">
-                            {item.category.replace("_", " ")}
+                        <td className="px-3 py-2 space-y-0.5">
+                          <div className="font-semibold text-foreground text-[11px] truncate max-w-[140px]">
+                            {item.tradeSpecific || defaultTrade}
+                          </div>
+                          <Badge variant="outline" className="text-[9px]">
+                            {item.checklistPhase === "one_time_setup" ? "One-Time Setup" : "Daily Check"}
                           </Badge>
                         </td>
                         <td className="px-3 py-2 font-medium text-foreground">
                           {item.labelEn}
                         </td>
-                        <td className="px-3 py-2 text-muted-foreground italic text-[11px]">
-                          {item.labelEs}
+                        <td className="px-3 py-2 text-[10px] text-muted-foreground">
+                          {item.triggerType
+                            ? CHECKLIST_TRIGGER_LABELS[item.triggerType]?.shortLabel
+                            : "Daily"}
                         </td>
                       </tr>
                     ))}

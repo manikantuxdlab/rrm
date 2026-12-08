@@ -16,6 +16,14 @@ const mapRow = (r: any): JobSite => ({
   gcPhone: r.gc_phone || "",
   gcEmail: r.gc_email || "",
   trade: r.trade || "",
+  assignedTrades: Array.isArray(r.assigned_trades)
+    ? (r.assigned_trades as string[])
+    : r.trade
+      ? String(r.trade)
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : [],
   status: (r.status || "active") as JobSite["status"],
   emergencyHospital: {
     name: r.emergency_hospital?.name || "",
@@ -56,7 +64,17 @@ export const jobsitesService = {
   async upsert(site: JobSite): Promise<{ ok: boolean; error?: string }> {
     if (!isSupabaseConfigured) return { ok: false, error: "Supabase not configured in .env" }
     
-    const { error } = await supabase.from("jobsites").upsert({
+    const assignedTrades =
+      site.assignedTrades && site.assignedTrades.length > 0
+        ? site.assignedTrades
+        : site.trade
+          ? site.trade
+              .split(",")
+              .map((t) => t.trim())
+              .filter(Boolean)
+          : []
+
+    const payload: Record<string, unknown> = {
       id: site.id,
       name: site.name,
       job_number: site.jobNumber,
@@ -69,7 +87,8 @@ export const jobsitesService = {
       gc_contact: site.gcContact,
       gc_phone: site.gcPhone,
       gc_email: site.gcEmail,
-      trade: site.trade,
+      trade: assignedTrades.join(", ") || site.trade,
+      assigned_trades: assignedTrades,
       status: site.status,
       emergency_hospital: site.emergencyHospital,
       urgent_care: site.urgentCare,
@@ -78,7 +97,15 @@ export const jobsitesService = {
       access_gate_instructions: site.accessGateInstructions || null,
       active_crew_count: site.activeCrewCount,
       updated_at: new Date().toISOString(),
-    })
+    }
+
+    let { error } = await supabase.from("jobsites").upsert(payload)
+    if (error && error.message.toLowerCase().includes("assigned_trades")) {
+      const fallback = { ...payload }
+      delete fallback.assigned_trades
+      const retry = await supabase.from("jobsites").upsert(fallback)
+      error = retry.error
+    }
     
     if (error) {
       console.error("[jobsitesService] Upsert error:", error.message)

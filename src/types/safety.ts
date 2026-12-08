@@ -31,6 +31,7 @@ export interface JobSite {
   accessGateInstructions?: string
   companyName?: string
   activeCrewCount: number
+  assignedTrades?: string[]
 }
 
 export interface Worker {
@@ -76,12 +77,42 @@ export interface ToolboxTopic {
   assignedCompanies?: string[]
 }
 
+export type ChecklistPhase = "one_time_setup" | "daily_check"
+
+export type ChecklistTriggerType =
+  | "pre_work"
+  | "daily_active"
+  | "before_new_phase"
+  | "when_operation_occurs"
+  | "on_incident_or_defect"
+  | "scheduled_renewal"
+
+export type SetupReopenReason =
+  | "work_area"
+  | "phase"
+  | "crew"
+  | "equipment"
+  | "site_conditions"
+  | "renewal"
+
+export type SetupItemStatus = "pending" | "completed" | "reopened" | "renewal_due"
+
 export interface ChecklistItem {
   id: string
   category: "ppe" | "housekeeping" | "fall_protection" | "ladders_scaffolds" | "electrical_tools" | "excavation" | "heavy_equipment" | "fire_hazards"
   labelEn: string
   labelEs: string
   tradeSpecific?: string
+  checklistPhase?: ChecklistPhase
+  sectionTitle?: string
+  triggerType?: ChecklistTriggerType
+  triggerKey?: string
+  renewalIntervalDays?: number | null
+  renewalRuleNote?: string
+  revisitOnChange?: boolean
+  jobsiteId?: string | null
+  sortOrder?: number
+  isActive?: boolean
   status: "pass" | "fail" | "na" | "unanswered"
   notes?: string
   photoUri?: string
@@ -90,6 +121,42 @@ export interface ChecklistItem {
   severity?: "low" | "medium" | "high" | "critical"
   isArchived?: boolean
   oshaRef?: string
+}
+
+export interface JobsiteTradeAssignment {
+  id: string
+  jobsiteId: string
+  trade: string
+  workStatus: "pending_setup" | "active" | "standby" | "completed"
+  isActiveToday: boolean
+  activeOperations: string[]
+  startedAt?: string | null
+  updatedAt?: string | null
+}
+
+export interface SetupAuditHistoryEntry {
+  action: "completed" | "reopened" | "renewal_due"
+  status: SetupItemStatus
+  actor: string
+  reason?: SetupReopenReason | null
+  notes?: string
+  timestamp: string
+}
+
+export interface JobsiteSetupItemState {
+  id: string
+  jobsiteId: string
+  trade: string
+  templateItemId: string
+  status: SetupItemStatus
+  completedAt?: string | null
+  completedBy?: string | null
+  nextDueAt?: string | null
+  reopenReason?: SetupReopenReason | null
+  reopenNotes?: string | null
+  reopenedAt?: string | null
+  reopenedBy?: string | null
+  history: SetupAuditHistoryEntry[]
 }
 
 export type ModuleType =

@@ -51,13 +51,16 @@ import {
   ChevronsRight,
 } from "lucide-react"
 import { jobsitesService } from "@/services/jobsitesService"
+import { checklistV4Service } from "@/services/checklistV4Service"
 import { JobsiteDetailModal } from "./JobsiteDetailModal"
 import { JobsiteFormModal } from "./JobsiteFormModal"
 import { DeleteJobsiteDialog } from "./DeleteJobsiteDialog"
-import type { JobSite } from "@/types"
+import type { JobSite, JobsiteSetupItemState, JobsiteTradeAssignment } from "@/types"
 
 export function ActiveJobsitesView() {
   const [sites, setSites] = React.useState<JobSite[]>([])
+  const [tradeAssignments, setTradeAssignments] = React.useState<JobsiteTradeAssignment[]>([])
+  const [setupStates, setSetupStates] = React.useState<JobsiteSetupItemState[]>([])
   const [loading, setLoading] = React.useState(true)
   const [loadError, setLoadError] = React.useState("")
   const [searchQuery, setSearchQuery] = React.useState("")
@@ -86,8 +89,14 @@ export function ActiveJobsitesView() {
     try {
       setLoading(true)
       setLoadError("")
-      const data = await jobsitesService.fetchAll()
+      const [data, tradesData, setupData] = await Promise.all([
+        jobsitesService.fetchAll(),
+        checklistV4Service.fetchJobsiteTrades(),
+        checklistV4Service.fetchSetupStates(),
+      ])
       setSites(data)
+      setTradeAssignments(tradesData)
+      setSetupStates(setupData)
     } catch (err: any) {
       setLoadError(err?.message || "Failed to load jobsites")
     } finally {
@@ -154,7 +163,10 @@ export function ActiveJobsitesView() {
         toast.error(res.error || "Save failed")
         return false
       }
-      toast.success(isNew ? `Jobsite "${site.name}" created successfully!` : `Jobsite "${site.name}" updated!`)
+      if (site.assignedTrades && site.assignedTrades.length > 0) {
+        await checklistV4Service.syncJobsiteTrades(site.id, site.assignedTrades)
+      }
+      toast.success(isNew ? `Jobsite "${site.name}" created & trade checklists synced!` : `Jobsite "${site.name}" updated!`)
       await loadSites()
       // If we were viewing this site, update view modal
       if (viewingSite?.id === site.id) {
@@ -422,6 +434,26 @@ export function ActiveJobsitesView() {
                       <span className="font-medium text-foreground/80 truncate">{site.trade}</span>
                     </div>
                   )}
+                  {(() => {
+                    const siteStates = setupStates.filter((s) => s.jobsiteId === site.id)
+                    if (siteStates.length === 0) return null
+                    const pendingOrDue = siteStates.filter((s) => s.status !== "completed").length
+                    const done = siteStates.length - pendingOrDue
+                    return (
+                      <div className="mt-1.5 flex items-center gap-1.5">
+                        <Badge
+                          variant="outline"
+                          className={`text-[9.5px] font-semibold px-1.5 py-0 ${
+                            pendingOrDue === 0
+                              ? "border-emerald-500/35 text-emerald-700 bg-emerald-500/10"
+                              : "border-amber-500/40 text-amber-700 bg-amber-500/10"
+                          }`}
+                        >
+                          Setup: {done}/{siteStates.length} {pendingOrDue > 0 ? `(${pendingOrDue} Due)` : "Ready"}
+                        </Badge>
+                      </div>
+                    )
+                  })()}
                 </div>
 
                 {/* Location */}
@@ -748,6 +780,31 @@ export function ActiveJobsitesView() {
       <JobsiteDetailModal
         jobsite={viewingSite}
         open={!!viewingSite}
+        tradeAssignments={
+          viewingSite
+            ? tradeAssignments.filter((t) => t.jobsiteId === viewingSite.id)
+            : []
+        }
+        setupStates={
+          viewingSite
+            ? setupStates.filter((s) => s.jobsiteId === viewingSite.id)
+            : []
+        }
+        onToggleTradeActive={async (jobsiteId, trade, nextActive) => {
+          const ok = await checklistV4Service.updateJobsiteTradeActivity(jobsiteId, trade, {
+            isActiveToday: nextActive,
+          })
+          if (ok.ok) {
+            setTradeAssignments((prev) =>
+              prev.map((item) =>
+                item.jobsiteId === jobsiteId && item.trade === trade
+                  ? { ...item, isActiveToday: nextActive }
+                  : item
+              )
+            )
+            toast.success(`${trade} marked ${nextActive ? "Active Today" : "Standby"}.`)
+          }
+        }}
         onClose={() => setViewingSite(null)}
         onEdit={(site) => handleOpenEdit(site)}
         onDelete={(site) => setSiteToDelete(site)}

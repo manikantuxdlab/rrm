@@ -1,7 +1,8 @@
 import { createSlice, createAsyncThunk, type PayloadAction } from "@reduxjs/toolkit"
 import type { ChecklistItem } from "@/types"
 import { jobsitesService } from "@/services/jobsitesService"
-import { MOCK_DAILY_CHECKLIST_ITEMS } from "@/data/safetyMockData"
+import { checklistV4Service } from "@/services/checklistV4Service"
+import { V4_CHECKLIST_SEED_ITEMS } from "@/data/checklistV4Data"
 
 export interface ChecklistState {
   selectedSiteId: string
@@ -16,7 +17,7 @@ export interface ChecklistState {
 
 const initialState: ChecklistState = {
   selectedSiteId: "global",
-  items: MOCK_DAILY_CHECKLIST_ITEMS,
+  items: V4_CHECKLIST_SEED_ITEMS,
   loading: false,
   saving: false,
   error: null,
@@ -25,20 +26,25 @@ const initialState: ChecklistState = {
   realtimeConnected: false,
 }
 
-// Async thunk to fetch checklist from Supabase
+// Async thunk to fetch checklist from Supabase (V4 templates first, falling back to legacy customChecklist)
 export const loadChecklist = createAsyncThunk(
   "checklist/loadChecklist",
   async (siteId: string, { rejectWithValue }) => {
     try {
+      const v4Items = await checklistV4Service.fetchTemplates(siteId)
+      if (v4Items && v4Items.length > 0) {
+        return { siteId, items: v4Items }
+      }
       const items = await jobsitesService.fetchChecklist(siteId)
       return { siteId, items }
-    } catch (err: any) {
-      return rejectWithValue(err.message || "Failed to load checklist")
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to load checklist"
+      return rejectWithValue(message)
     }
   }
 )
 
-// Async thunk to publish checklist to Supabase
+// Async thunk to publish checklist to Supabase (saves to checklist_templates + syncs legacy customChecklist)
 export const publishChecklist = createAsyncThunk(
   "checklist/publishChecklist",
   async (
@@ -46,13 +52,16 @@ export const publishChecklist = createAsyncThunk(
     { rejectWithValue }
   ) => {
     try {
+      const targetSite = siteId === "global" ? null : siteId
+      await checklistV4Service.bulkSaveTemplateItems(items, "replace", targetSite)
       const res = await jobsitesService.saveChecklist(siteId, items)
       if (!res.ok) {
         return rejectWithValue(res.error || "Failed to publish checklist")
       }
       return { siteId, items, timestamp: new Date().toISOString() }
-    } catch (err: any) {
-      return rejectWithValue(err.message || "Failed to publish checklist")
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to publish checklist"
+      return rejectWithValue(message)
     }
   }
 )
@@ -113,7 +122,7 @@ export const checklistSlice = createSlice({
       state.hasUnsavedChanges = true
     },
     resetToStandard: (state) => {
-      state.items = MOCK_DAILY_CHECKLIST_ITEMS
+      state.items = V4_CHECKLIST_SEED_ITEMS
       state.hasUnsavedChanges = true
     },
     setRealtimeConnected: (state, action: PayloadAction<boolean>) => {

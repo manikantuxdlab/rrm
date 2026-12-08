@@ -4,11 +4,23 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { GlobalLoader } from "@/components/ui/global-loader"
-import type { SubmissionRecord, ChecklistItem, JobSite } from "@/types"
+import type {
+  SubmissionRecord,
+  ChecklistItem,
+  JobSite,
+  ChecklistPhase,
+  ChecklistTriggerType,
+} from "@/types"
 import { jobsitesService } from "@/services/jobsitesService"
 import { submissionsService } from "@/services/submissionsService"
+import {
+  V4_CHECKLIST_TRADES,
+  CHECKLIST_TRIGGER_LABELS,
+  normalizeTradeToV4,
+} from "@/data/checklistV4Data"
 import { ChecklistImportModal } from "./ChecklistImportModal"
 import { ChecklistItemEditModal } from "./ChecklistItemEditModal"
+import { ChecklistSetupTrackerTab } from "./ChecklistSetupTrackerTab"
 import { DeleteSubmissionDialog } from "./DeleteSubmissionDialog"
 import { GsapPageTransition } from "@/components/layout/GsapPageTransition"
 import { useAppDispatch, useAppSelector } from "@/store"
@@ -48,6 +60,9 @@ import {
   Clock,
   AlertTriangle,
   XCircle,
+  ListChecks,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react"
 
 // Helper to compute actual evidence photo count from all possible photo storage paths
@@ -107,9 +122,15 @@ export function DailyChecklistsView({
     realtimeConnected,
       } = useAppSelector((state) => state.checklist)
 
-  const [activeTab, setActiveTab] = React.useState<"checklist_manager" | "audits">("checklist_manager")
+  const [activeTab, setActiveTab] = React.useState<"checklist_manager" | "setup_tracker" | "audits">("checklist_manager")
   const [jobsites, setJobsites] = React.useState<JobSite[]>([])
   const [selectedCategory, setSelectedCategory] = React.useState<string>("all")
+  const [selectedTrade, setSelectedTrade] = React.useState<string>("all")
+  const [selectedPhase, setSelectedPhase] = React.useState<"all" | ChecklistPhase>("all")
+  const [selectedTrigger, setSelectedTrigger] = React.useState<"all" | ChecklistTriggerType>("all")
+  const [checklistSearch, setChecklistSearch] = React.useState<string>("")
+  const [currentPage, setCurrentPage] = React.useState<number>(1)
+  const pageSize = 25
   // saveSuccessMessage replaced by sonner toast
 
   // Modals
@@ -161,6 +182,7 @@ export function DailyChecklistsView({
 
 
   const [auditFilter, setAuditFilter] = React.useState<"active" | "pending_approval" | "approved" | "revision_requested" | "archived" | "all">("active")
+  const [auditTypeFilter, setAuditTypeFilter] = React.useState<"all" | "one_time_setup" | "daily_check" | "operation_event">("all")
   const [auditSearch, setAuditSearch] = React.useState("")
   const [archivingId, setArchivingId] = React.useState<string | null>(null)
 
@@ -250,6 +272,15 @@ export function DailyChecklistsView({
       if (auditFilter === "approved" && (sub.isArchived || sub.approvalStatus !== "approved")) return false
       if (auditFilter === "revision_requested" && (sub.isArchived || sub.approvalStatus !== "revision_requested")) return false
 
+      if (auditTypeFilter !== "all") {
+        const subPhase = String(sub.data?.checklistPhase || sub.data?.auditType || "daily_check")
+        if (auditTypeFilter === "one_time_setup" && subPhase !== "one_time_setup") return false
+        if (auditTypeFilter === "daily_check" && subPhase !== "daily_check") return false
+        if (auditTypeFilter === "operation_event" && subPhase !== "operation_event" && !sub.data?.triggerType) {
+          return false
+        }
+      }
+
       if (auditSearch.trim()) {
         const q = auditSearch.toLowerCase()
         const matches =
@@ -261,7 +292,7 @@ export function DailyChecklistsView({
       }
       return true
     })
-  }, [submissions, auditFilter, auditSearch])
+  }, [submissions, auditFilter, auditTypeFilter, auditSearch])
 
   // Load submissions whenever selectedSiteId changes
   React.useEffect(() => {
@@ -279,9 +310,47 @@ export function DailyChecklistsView({
   }, [loadSubmissions])
 
   const filteredChecklistItems = React.useMemo(() => {
-    if (selectedCategory === "all") return checklistItems
-    return checklistItems.filter((item) => item.category === selectedCategory)
-  }, [checklistItems, selectedCategory])
+    const q = checklistSearch.trim().toLowerCase()
+    return checklistItems.filter((item) => {
+      if (selectedCategory !== "all" && item.category !== selectedCategory) return false
+      if (selectedTrade !== "all") {
+        const itemTrade = normalizeTradeToV4(item.tradeSpecific || "") || item.tradeSpecific || "General"
+        if (itemTrade !== selectedTrade) return false
+      }
+      if (selectedPhase !== "all") {
+        const itemPhase = item.checklistPhase || "daily_check"
+        if (itemPhase !== selectedPhase) return false
+      }
+      if (selectedTrigger !== "all") {
+        const itemTrigger = item.triggerType || "daily_active"
+        if (itemTrigger !== selectedTrigger) return false
+      }
+      if (q) {
+        const matches =
+          item.labelEn.toLowerCase().includes(q) ||
+          item.labelEs.toLowerCase().includes(q) ||
+          (item.tradeSpecific || "").toLowerCase().includes(q) ||
+          (item.sectionTitle || "").toLowerCase().includes(q) ||
+          (item.oshaRef || "").toLowerCase().includes(q)
+        if (!matches) return false
+      }
+      return true
+    })
+  }, [
+    checklistItems,
+    selectedCategory,
+    selectedTrade,
+    selectedPhase,
+    selectedTrigger,
+    checklistSearch,
+  ])
+
+  const totalPages = Math.max(1, Math.ceil(filteredChecklistItems.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedChecklistItems = React.useMemo(() => {
+    const start = (safePage - 1) * pageSize
+    return filteredChecklistItems.slice(start, start + pageSize)
+  }, [filteredChecklistItems, safePage])
 
   // Category summary counts
   const categoryCounts = React.useMemo(() => {
@@ -387,6 +456,7 @@ export function DailyChecklistsView({
         open={editModalOpen}
         onOpenChange={setEditModalOpen}
         item={editingItem}
+        defaultTrade={selectedTrade !== "all" ? selectedTrade : undefined}
         onSave={handleSaveItem}
       />
 
@@ -432,6 +502,17 @@ export function DailyChecklistsView({
               Checklist Manager ({checklistItems.length})
             </button>
             <button
+              onClick={() => setActiveTab("setup_tracker")}
+              className={`px-3 py-1.5 rounded-md font-semibold transition-colors flex items-center gap-1.5 ${
+                activeTab === "setup_tracker"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <ListChecks className="size-3.5 text-sky-600" />
+              Setup &amp; Active Trades
+            </button>
+            <button
               onClick={() => setActiveTab("audits")}
               className={`px-3 py-1.5 rounded-md font-semibold transition-colors flex items-center gap-1.5 ${
                 activeTab === "audits"
@@ -447,7 +528,7 @@ export function DailyChecklistsView({
       </div>
 
       {/* Unified Compact Control Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 p-2 px-3 rounded-xl bg-card border border-border/80 shadow-2xs">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 py-1">
         {/* Left: Compact Site Selector */}
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground shrink-0">
@@ -457,7 +538,10 @@ export function DailyChecklistsView({
           <select
             id="site-select"
             value={selectedSiteId}
-            onChange={(e) => dispatch(setSelectedSiteId(e.target.value))}
+            onChange={(e) => {
+              setCurrentPage(1)
+              dispatch(setSelectedSiteId(e.target.value))
+            }}
             className="text-xs rounded-lg border border-border bg-background px-2.5 py-1 text-foreground font-medium shadow-2xs focus:ring-1 focus:ring-primary focus:outline-hidden min-w-[220px] max-w-[320px] truncate"
           >
             <option value="global">All Sites (Global Template)</option>
@@ -493,10 +577,11 @@ export function DailyChecklistsView({
             size="sm"
             variant="outline"
             onClick={() => setImportModalOpen(true)}
-            className="h-7 text-xs px-2.5 gap-1 border-primary/30 text-primary hover:bg-primary/10 font-semibold cursor-pointer"
+            title="Import Excel, CSV, JSON, or TXT"
+            className="h-7 text-xs px-2.5 gap-1 border-border text-foreground hover:bg-muted font-medium cursor-pointer"
           >
             <UploadCloud className="size-3" />
-            Import (Excel, CSV, JSON, TXT)
+            Import
           </Button>
 
           <Button
@@ -547,73 +632,192 @@ export function DailyChecklistsView({
 
       {activeTab === "checklist_manager" ? (
         <GsapPageTransition transitionKey="checklist_manager" className="space-y-3">
-          {/* Category Filter Chips */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
-              <Filter className="size-3.5" /> Categories:
-            </span>
-            <button
-              onClick={() => setSelectedCategory("all")}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                selectedCategory === "all"
-                  ? "bg-primary text-primary-foreground font-semibold"
-                  : "bg-muted text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              All Items ({checklistItems.length})
-            </button>
-            {Object.keys(categoryCounts).map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-2.5 py-1 rounded-lg text-xs capitalize transition-colors ${
-                  selectedCategory === cat
-                    ? "bg-primary text-primary-foreground font-semibold"
-                    : "bg-muted text-muted-foreground hover:text-foreground"
-                }`}
+          {/* Unified Clean Filter Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="relative w-full sm:w-64 md:w-72 shrink-0">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+              <input
+                type="text"
+                value={checklistSearch}
+                onChange={(e) => {
+                  setChecklistSearch(e.target.value)
+                  setCurrentPage(1)
+                }}
+                placeholder="Search inspection items, sections, or OSHA..."
+                className="w-full h-8 pl-8 pr-3 text-xs rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Filter className="size-3.5 text-muted-foreground ml-1 hidden sm:block shrink-0" />
+
+              <select
+                aria-label="Filter by trade"
+                value={selectedTrade}
+                onChange={(e) => {
+                  setSelectedTrade(e.target.value)
+                  setCurrentPage(1)
+                }}
+                className="h-8 text-xs rounded-lg border border-border bg-background px-2.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary max-w-[175px]"
               >
-                {cat.replace("_", " ")} ({categoryCounts[cat]})
-              </button>
-            ))}
+                <option value="all">All Trades</option>
+                {V4_CHECKLIST_TRADES.map((trade) => (
+                  <option key={trade} value={trade}>
+                    {trade}
+                  </option>
+                ))}
+                <option value="General">General</option>
+              </select>
+
+              <select
+                aria-label="Filter by phase"
+                value={selectedPhase}
+                onChange={(e) => {
+                  setSelectedPhase(e.target.value as "all" | ChecklistPhase)
+                  setCurrentPage(1)
+                }}
+                className="h-8 text-xs rounded-lg border border-border bg-background px-2.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                <option value="all">All Phases</option>
+                <option value="one_time_setup">One-Time Setup</option>
+                <option value="daily_check">Daily Check</option>
+              </select>
+
+              <select
+                aria-label="Filter by trigger rule"
+                value={selectedTrigger}
+                onChange={(e) => {
+                  setSelectedTrigger(e.target.value as "all" | ChecklistTriggerType)
+                  setCurrentPage(1)
+                }}
+                className="h-8 text-xs rounded-lg border border-border bg-background px-2.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary max-w-[165px]"
+              >
+                <option value="all">All Triggers</option>
+                {(Object.keys(CHECKLIST_TRIGGER_LABELS) as ChecklistTriggerType[]).map((key) => (
+                  <option key={key} value={key}>
+                    {CHECKLIST_TRIGGER_LABELS[key].shortLabel}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter by category"
+                value={selectedCategory}
+                onChange={(e) => {
+                  setSelectedCategory(e.target.value)
+                  setCurrentPage(1)
+                }}
+                className="h-8 text-xs rounded-lg border border-border bg-background px-2.5 text-foreground capitalize focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                <option value="all">All Categories</option>
+                {Object.keys(categoryCounts).map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat.replace("_", " ")}
+                  </option>
+                ))}
+              </select>
+
+              {(selectedTrade !== "all" ||
+                selectedPhase !== "all" ||
+                selectedTrigger !== "all" ||
+                selectedCategory !== "all" ||
+                checklistSearch.trim() !== "") && (
+                <button
+                  onClick={() => {
+                    setSelectedTrade("all")
+                    setSelectedPhase("all")
+                    setSelectedTrigger("all")
+                    setSelectedCategory("all")
+                    setChecklistSearch("")
+                    setCurrentPage(1)
+                  }}
+                  className="h-8 px-2 text-[11px] font-medium text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted transition-colors cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Interactive Checklist Items Table */}
-          <Card>
+          <Card className="border-border/70 shadow-none">
             <CardContent className="p-0 overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-muted/60 text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border">
+                <thead className="bg-muted/40 text-muted-foreground uppercase text-[10px] tracking-wider border-b border-border">
                   <tr>
-                    <th className="px-4 py-3 font-semibold w-16">Item #</th>
-                    <th className="px-4 py-3 font-semibold w-32">Category</th>
-                    <th className="px-4 py-3 font-semibold">Inspection Standard (English & Spanish)</th>
-                    <th className="px-4 py-3 font-semibold w-28">OSHA Code</th>
-                    <th className="px-4 py-3 font-semibold w-32 text-right">Actions</th>
+                    <th className="px-4 py-2.5 font-semibold w-12">#</th>
+                    <th className="px-4 py-2.5 font-semibold w-44">Trade &amp; Phase</th>
+                    <th className="px-4 py-2.5 font-semibold">Inspection Standard</th>
+                    <th className="px-4 py-2.5 font-semibold w-32">Category</th>
+                    <th className="px-4 py-2.5 font-semibold w-28">OSHA</th>
+                    <th className="px-4 py-2.5 font-semibold w-28 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border/60">
-                  {filteredChecklistItems.map((item, idx) => {
+                <tbody className="divide-y divide-border/50">
+                  {paginatedChecklistItems.map((item, idx) => {
                     const originalIndex = checklistItems.findIndex((i) => i.id === item.id)
+                    const rowNumber = (safePage - 1) * pageSize + idx + 1
+                    const isSetup = item.checklistPhase === "one_time_setup"
+                    const triggerMeta =
+                      CHECKLIST_TRIGGER_LABELS[item.triggerType || "daily_active"]
                     return (
-                      <tr key={item.id} className="hover:bg-muted/30 transition-colors group">
-                        <td className="px-4 py-3 font-mono font-bold text-muted-foreground">
-                          #{idx + 1}
+                      <tr key={item.id} className="hover:bg-muted/25 transition-colors group">
+                        <td className="px-4 py-2.5 font-mono text-[11px] text-muted-foreground align-top">
+                          {rowNumber}
                         </td>
-                        <td className="px-4 py-3">
-                          <Badge variant="outline" className="text-[10px] uppercase font-semibold">
-                            {item.category.replace("_", " ")}
-                          </Badge>
+                        <td className="px-4 py-2.5 align-top space-y-1">
+                          <div className="font-medium text-foreground text-xs">
+                            {item.tradeSpecific || "General"}
+                          </div>
+                          <span
+                            className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                              isSetup
+                                ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                                : "bg-sky-500/10 text-sky-700 dark:text-sky-400"
+                            }`}
+                          >
+                            {isSetup ? "One-Time Setup" : "Daily Check"}
+                          </span>
                         </td>
-                        <td className="px-4 py-3 space-y-0.5">
-                          <div className="font-semibold text-foreground text-xs leading-relaxed">
+                        <td className="px-4 py-2.5 space-y-1 align-top">
+                          <div className="font-medium text-foreground text-xs leading-snug">
                             {item.labelEn}
                           </div>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                            <span>{triggerMeta.shortLabel}</span>
+                            {item.triggerKey && (
+                              <span className="font-mono text-[10px] text-foreground/70">
+                                · {item.triggerKey}
+                              </span>
+                            )}
+                            {item.renewalIntervalDays && (
+                              <span className="text-violet-700 dark:text-violet-400 font-medium">
+                                · Every {item.renewalIntervalDays}d
+                              </span>
+                            )}
+                            {item.sectionTitle && (
+                              <span className="truncate max-w-[300px] opacity-80">
+                                · {item.sectionTitle}
+                              </span>
+                            )}
+                          </div>
+                          {item.renewalRuleNote && (
+                            <p className="text-[10px] text-amber-700/90 dark:text-amber-400">
+                              Renewal: {item.renewalRuleNote}
+                            </p>
+                          )}
                         </td>
-                        <td className="px-4 py-3">
-                          <Badge variant="outline" className="text-[10px] font-mono text-muted-foreground">
+                        <td className="px-4 py-2.5 align-top">
+                          <span className="text-[11px] capitalize text-muted-foreground">
+                            {item.category.replace("_", " ")}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 align-top">
+                          <span className="text-[11px] font-mono text-muted-foreground">
                             {item.oshaRef || "OSHA 1926"}
-                          </Badge>
+                          </span>
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-4 py-3 text-right align-top">
                           <div className="flex items-center justify-end gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
                             <button
                               onClick={() => handleMoveUp(originalIndex)}
@@ -653,15 +857,68 @@ export function DailyChecklistsView({
 
                   {filteredChecklistItems.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="py-12 text-center text-xs text-muted-foreground">
-                        No checklist items found in this category. Click &quot;Add Item&quot; or &quot;Import&quot; to add items.
+                      <td colSpan={6} className="py-12 text-center text-xs text-muted-foreground">
+                        No checklist items match your current filters. Click &quot;Add Item&quot; or &quot;Import&quot; to add items.
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
+
+              {filteredChecklistItems.length > 0 && (
+                <div className="flex items-center justify-between px-4 py-2.5 border-t border-border bg-muted/20 text-xs">
+                  <span className="text-muted-foreground">
+                    Showing{" "}
+                    <span className="font-semibold text-foreground">
+                      {(safePage - 1) * pageSize + 1}
+                    </span>
+                    –
+                    <span className="font-semibold text-foreground">
+                      {Math.min(safePage * pageSize, filteredChecklistItems.length)}
+                    </span>{" "}
+                    of{" "}
+                    <span className="font-semibold text-foreground">
+                      {filteredChecklistItems.length}
+                    </span>{" "}
+                    items
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={safePage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      className="h-7 px-2 text-xs"
+                    >
+                      <ChevronLeft className="size-3.5 mr-0.5" />
+                      Prev
+                    </Button>
+                    <span className="px-2 font-mono text-[11px] text-muted-foreground">
+                      Page {safePage} / {totalPages}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      className="h-7 px-2 text-xs"
+                    >
+                      Next
+                      <ChevronRight className="size-3.5 ml-0.5" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
+        </GsapPageTransition>
+      ) : activeTab === "setup_tracker" ? (
+        <GsapPageTransition transitionKey="setup_tracker">
+          <ChecklistSetupTrackerTab
+            selectedSiteId={selectedSiteId}
+            jobsites={jobsites}
+            checklistItems={checklistItems}
+          />
         </GsapPageTransition>
       ) : (
         /* Submitted Audits Tabular View */
@@ -725,15 +982,32 @@ export function DailyChecklistsView({
               </button>
             </div>
 
-            <div className="relative w-full sm:w-72">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder="Search audit ID, title, jobsite, foreman..."
-                value={auditSearch}
-                onChange={(e) => setAuditSearch(e.target.value)}
-                className="w-full h-8 pl-8 pr-3 text-xs rounded-lg border border-border bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-              />
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <select
+                value={auditTypeFilter}
+                onChange={(e) =>
+                  setAuditTypeFilter(
+                    e.target.value as "all" | "one_time_setup" | "daily_check" | "operation_event"
+                  )
+                }
+                className="h-8 text-xs rounded-lg border border-border bg-card px-2.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              >
+                <option value="all">All Audit Types</option>
+                <option value="one_time_setup">One-Time Setup Audits</option>
+                <option value="daily_check">Daily Jobsite Audits</option>
+                <option value="operation_event">Operation / Event Triggered</option>
+              </select>
+
+              <div className="relative w-full sm:w-72">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                <input
+                  type="text"
+                  placeholder="Search audit ID, title, jobsite, foreman..."
+                  value={auditSearch}
+                  onChange={(e) => setAuditSearch(e.target.value)}
+                  className="w-full h-8 pl-8 pr-3 text-xs rounded-lg border border-border bg-card text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                />
+              </div>
             </div>
           </div>
 

@@ -19,6 +19,8 @@ import {
 } from "lucide-react"
 import type { JobSite } from "@/types"
 import { MapLocationPickerModal, type LocationSelectionResult } from "./MapLocationPickerModal"
+import { TradeMultiSelectDropdown } from "./TradeMultiSelectDropdown"
+import { normalizeTradeToV4 } from "@/data/checklistV4Data"
 
 interface Props {
   open: boolean
@@ -63,7 +65,7 @@ export function JobsiteFormModal({
   const [name, setName] = React.useState("")
   const [jobNumber, setJobNumber] = React.useState("")
   const [status, setStatus] = React.useState<JobSite["status"]>("active")
-  const [trade, setTrade] = React.useState("")
+  const [assignedTrades, setAssignedTrades] = React.useState<string[]>([])
   const [activeCrewCount, setActiveCrewCount] = React.useState(0)
 
   // Address
@@ -104,7 +106,16 @@ export function JobsiteFormModal({
       setName(initialData.name || "")
       setJobNumber(initialData.jobNumber || "")
       setStatus(initialData.status || "active")
-      setTrade(initialData.trade || "")
+      const existingTrades =
+        initialData.assignedTrades && initialData.assignedTrades.length > 0
+          ? initialData.assignedTrades
+          : initialData.trade
+            ? initialData.trade
+                .split(",")
+                .map((t) => normalizeTradeToV4(t))
+                .filter(Boolean)
+            : []
+      setAssignedTrades(Array.from(new Set(existingTrades)))
       setActiveCrewCount(initialData.activeCrewCount || 0)
       setAddress(initialData.address || "")
       setCityStateZip(initialData.cityStateZip || "")
@@ -129,7 +140,7 @@ export function JobsiteFormModal({
       setName("")
       setJobNumber(`TST-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`)
       setStatus("active")
-      setTrade("")
+      setAssignedTrades(["General Contractor"])
       setActiveCrewCount(0)
       setAddress("")
       setCityStateZip("")
@@ -197,7 +208,8 @@ export function JobsiteFormModal({
       jobNumber: jobNumber.trim(),
       companyName: initialData?.companyName || "Titan Construction & Safety",
       status,
-      trade: trade.trim(),
+      trade: assignedTrades.join(", "),
+      assignedTrades,
       activeCrewCount: Number(activeCrewCount) || 0,
       address: address.trim(),
       cityStateZip: cityStateZip.trim(),
@@ -300,12 +312,11 @@ export function JobsiteFormModal({
                   </FormField>
                 </div>
                 <div className="sm:col-span-2">
-                  <FormField label="Trade / Scope">
-                    <Input
-                      className={inputCls}
-                      placeholder="e.g. Concrete & Masonry, Framing"
-                      value={trade}
-                      onChange={(e) => setTrade(e.target.value)}
+                  <FormField label="Assigned Trades (Auto-attaches V4 One-Time Setup & Daily Checklists)">
+                    <TradeMultiSelectDropdown
+                      selectedTrades={assignedTrades}
+                      onChange={setAssignedTrades}
+                      placeholder="Select 1 or more trades..."
                     />
                   </FormField>
                 </div>
