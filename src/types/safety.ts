@@ -290,7 +290,7 @@ export interface AppUser {
   phone: string
   companyId: string
   companyName: string
-  role: "foreman" | "boss" | "super_admin"
+  role: "foreman" | "boss" | "superintendent" | "super_admin"
   assignedJobsiteIds: string[]
   assignedJobsiteNames: string[]
   languagePreference: Language
@@ -356,7 +356,7 @@ export interface SupportTicketMessage {
   id: string
   ticketId: string
   senderName: string
-  senderRole: "foreman" | "boss" | "super_admin"
+  senderRole: "foreman" | "boss" | "superintendent" | "super_admin"
   message: string
   createdAt: string
 }
@@ -373,7 +373,7 @@ export interface SupportTicket {
   userId?: string | null
   userName: string
   userEmail: string
-  userRole: "foreman" | "boss" | "super_admin"
+  userRole: "foreman" | "boss" | "superintendent" | "super_admin"
   companyName: string
   jobsiteName?: string | null
   assignedTo?: string | null

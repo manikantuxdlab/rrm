@@ -23,7 +23,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 
-  if (profile && profile.role !== "super_admin" && profile.role !== "admin") {
+  if (!profile || (profile.role !== "super_admin" && profile.role !== "admin")) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 

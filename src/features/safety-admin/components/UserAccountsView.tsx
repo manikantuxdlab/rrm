@@ -1,3 +1,4 @@
+import { fetchCompanies } from "@/services/companiesService"
 import { toast } from "sonner"
 import * as React from "react"
 import {
@@ -132,8 +133,37 @@ export function UserAccountsView() {
   const [isDeleting, setIsDeleting] = React.useState(false)
 
   // Dynamic Companies & Jobsites lists
-  // companies state removed
-  const [jobsites, setJobsites] = React.useState<Array<{ id: string; name: string }>>([])
+  type Assignment = { company: string; ids: string[] }
+  const [companies, setCompanies] = React.useState<{id: string; name: string}[]>([])
+  const [newAssignment, setNewAssignment] = React.useState<Assignment>({ company: "", ids: [] })
+  const [editAssignment, setEditAssignment] = React.useState<Assignment>({ company: "", ids: [] })
+  const resolveAssignment = ({ company, ids }: Assignment) => {
+    const customer = companies.find(c => c.id === company)
+    const sites = jobsites.filter(j => customer && j.companyName === customer.name)
+    const selected = sites.filter(j => ids.includes(j.id))
+    return { customer, sites, selected }
+  }
+  function assignmentFields(value: Assignment, update: (next: Assignment) => void) {
+    const { sites } = resolveAssignment(value)
+    return <fieldset className="space-y-2 sm:col-span-2">
+      <legend className="text-xs font-semibold">Superintendent access</legend>
+      <select required aria-label="Company" className="w-full rounded-md border bg-background p-2 text-sm"
+        value={value.company} onChange={e => update({company: e.target.value, ids: []})}>
+        <option value="">Choose a company</option>
+        {companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+      <div className="max-h-40 overflow-auto rounded-md border p-2 text-sm">
+        {!sites.length && <p className="text-muted-foreground">No matching jobsites. Check the company and site records.</p>}
+        {sites.map(site => <label key={site.id} className="flex items-center gap-2 py-1">
+          <input type="checkbox" checked={value.ids.includes(site.id)} onChange={e =>
+            update({...value, ids: e.target.checked ? [...value.ids, site.id] : value.ids.filter(id => id !== site.id)})} />
+          {site.name}
+        </label>)}
+      </div>
+      <p className="text-xs text-muted-foreground">Select at least one jobsite. Changing company clears the selection.</p>
+    </fieldset>
+  }
+  const [jobsites, setJobsites] = React.useState<Array<{ id: string; name: string; companyName?: string }>>([])
 
   // Map of jobsiteId -> active Boss user (1 Boss per site rule)
   const jobsiteBossMap = React.useMemo(() => {
@@ -154,12 +184,13 @@ export function UserAccountsView() {
     async function loadJobsitesList() {
       try {
         const list = await jobsitesService.fetchAll()
-        setJobsites(list.map((j) => ({ id: j.id, name: j.name })))
+        setJobsites(list.map((j) => ({ id: j.id, name: j.name, companyName: j.companyName })))
       } catch (err) {
         console.warn("Could not load jobsites:", err)
       }
     }
     loadJobsitesList()
+    fetchCompanies().then(setCompanies).catch(() => toast.error("Unable to load companies"))
   }, [])
 
   // Edit user custom company / jobsite toggle state
@@ -239,7 +270,7 @@ export function UserAccountsView() {
             fullName: u.fullName,
             email: u.email,
             phone: u.phone,
-            companyId: u.companyId || "comp-01",
+            companyId: u.companyId || "",
             companyName: u.companyName,
             role: (u.role as AppUser["role"]) || "foreman",
             assignedJobsiteIds: u.assignedJobsites || [],
@@ -335,6 +366,7 @@ export function UserAccountsView() {
     setEditFullName(u.fullName)
     setEditEmail(u.email)
     setEditPhone(u.phone)
+    setEditAssignment({company: u.companyId || "", ids: u.assignedJobsiteIds || []})
     setEditRole(u.role)
     setEditLanguage(u.languagePreference)
     setEditToolboxDay(u.toolboxPreferredDay || "default")
@@ -349,9 +381,15 @@ export function UserAccountsView() {
     e.preventDefault()
     if (!editingUser) return
 
+    const supervisor = editRole === "superintendent"
+    const {customer, selected} = resolveAssignment(editAssignment)
+    if (supervisor && (!customer || !selected.length || selected.length !== editAssignment.ids.length)) {
+      toast.error("Select a company and valid jobsites for this superintendent")
+      return
+    }
     setIsSubmitting(true)
-    const finalCompanyName = "Titan Construction & Safety"
-    const finalCompanyId = "comp-default"
+    const finalCompanyName = supervisor ? customer!.name : editingUser.companyName
+    const finalCompanyId = supervisor ? customer!.id : editingUser.companyId
 
     const finalJobsiteName = isEditCustomJobsite && customEditJobsiteName.trim()
       ? customEditJobsiteName.trim()
@@ -361,20 +399,22 @@ export function UserAccountsView() {
       : editJobsiteId
 
 
-    // if (isEditCustomJobsite && customEditJobsiteName.trim()) {
+    // if (!supervisor && isEditCustomJobsite && customEditJobsiteName.trim()) {
     //   setJobsites((prev) => {
-        if (isEditCustomJobsite && customEditJobsiteName.trim()) {
+        if (!supervisor && isEditCustomJobsite && customEditJobsiteName.trim()) {
       setJobsites((prev) => {
         if (prev.some((j) => j.name.toLowerCase() === customEditJobsiteName.trim().toLowerCase())) return prev
         return [...prev, { id: finalJobsiteId, name: customEditJobsiteName.trim() }]
       })
     }
 
+    const siteIds = supervisor ? selected.map(j => j.id) : finalJobsiteId ? [finalJobsiteId] : []
+    const siteNames = supervisor ? selected.map(j => j.name) : [finalJobsiteName || "—"]
     try {
       const { error } = await userService.updateUser(editingUser.id, {
         fullName: editFullName,
         phone: editPhone,
-        companyId: finalCompanyId,
+        companyId: finalCompanyId || undefined,
         companyName: finalCompanyName,
         role: editRole as UserRole,
         status: editStatus === "deactivated" ? "inactive" : "active",
@@ -382,12 +422,13 @@ export function UserAccountsView() {
       //   assignedJobsites: [finalJobsiteId],
       // })
               languagePreference: editLanguage,
-        assignedJobsites: finalJobsiteId ? [finalJobsiteId] : [],
+        assignedJobsites: siteIds,
         toolboxPreferredDay: editToolboxDay === "default" ? null : editToolboxDay,
       })
 
       if (error) {
-        console.warn("[UserAccountsView] Update warning:", error.message)
+        toast.error(error.message)
+        return
       }
 
       setUsers((prev) =>
@@ -410,8 +451,8 @@ export function UserAccountsView() {
                   : u.lastActive,
               languagePreference: editLanguage,
               toolboxPreferredDay: editToolboxDay === "default" ? null : editToolboxDay,
-              assignedJobsiteIds: finalJobsiteId ? [finalJobsiteId] : [],
-              assignedJobsiteNames: finalJobsiteName ? [finalJobsiteName] : ["—"],
+              assignedJobsiteIds: siteIds,
+              assignedJobsiteNames: siteNames,
             }
           }
           return u
@@ -468,9 +509,15 @@ export function UserAccountsView() {
   // Onboard new user
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault()
+    const supervisor = newRole === "superintendent"
+    const {customer, selected} = resolveAssignment(newAssignment)
+    if (supervisor && (!customer || !selected.length || selected.length !== newAssignment.ids.length)) {
+      toast.error("Select a company and valid jobsites for this superintendent")
+      return
+    }
     setIsSubmitting(true)
-    const finalCompanyName = "Titan Construction & Safety"
-    const finalCompanyId = "comp-default"
+    const finalCompanyName = supervisor ? customer!.name : "Titan Construction & Safety"
+    const finalCompanyId = supervisor ? customer!.id : companies.find(c => c.name === finalCompanyName)?.id
 
     const finalJobsiteName = isCustomJobsite && customJobsiteName.trim()
       ? customJobsiteName.trim()
@@ -480,15 +527,17 @@ export function UserAccountsView() {
       : newJobsiteId
 
 
-    // if (isCustomJobsite && customJobsiteName.trim()) {
+    // if (!supervisor && isCustomJobsite && customJobsiteName.trim()) {
     //   setJobsites((prev) => {
-        if (isCustomJobsite && customJobsiteName.trim()) {
+        if (!supervisor && isCustomJobsite && customJobsiteName.trim()) {
       setJobsites((prev) => {
         if (prev.some((j) => j.name.toLowerCase() === customJobsiteName.trim().toLowerCase())) return prev
         return [...prev, { id: finalJobsiteId, name: customJobsiteName.trim() }]
       })
     }
 
+    const siteIds = supervisor ? selected.map(j => j.id) : finalJobsiteId ? [finalJobsiteId] : []
+    const siteNames = supervisor ? selected.map(j => j.name) : [finalJobsiteName || "—"]
     try {
       const { data, error } = await userService.createUser({
         email: newEmail,
@@ -502,22 +551,23 @@ export function UserAccountsView() {
       //   assignedJobsites: [finalJobsiteId],
       // })
               languagePreference: newLanguage,
-        assignedJobsites: finalJobsiteId ? [finalJobsiteId] : [],
+        assignedJobsites: siteIds,
       })
 
+      if (error || !data) { toast.error(error?.message || "Account could not be saved"); return }
       const created: AppUser = {
         id: data?.id || `user-${Date.now().toString().slice(-4)}`,
         fullName: newFullName,
         email: newEmail,
         phone: newPhone,
-        companyId: finalCompanyId,
+        companyId: finalCompanyId || "",
         companyName: finalCompanyName,
         role: newRole,
         // assignedJobsiteIds: [finalJobsiteId],
         // assignedJobsiteNames: [finalJobsiteName],
         // languagePreference: newLanguage,
-                assignedJobsiteIds: finalJobsiteId ? [finalJobsiteId] : [],
-        assignedJobsiteNames: finalJobsiteName ? [finalJobsiteName] : ["—"],
+                assignedJobsiteIds: siteIds,
+        assignedJobsiteNames: siteNames,
         languagePreference: newLanguage,
         status: newStatus,
         lastActive: newStatus === "deactivated" ? "Access Revoked" : "Just invited",
@@ -534,21 +584,15 @@ export function UserAccountsView() {
         fullName: newFullName,
         email: newEmail,
         phone: newPhone,
-        role: newRole === "foreman" ? "Field Foreman (Daily Checks & Talks)" : "Company Boss / Lead",
-        assignedJobsite: finalJobsiteName || "All Active Jobsites",
+        role: newRole === "superintendent" ? "Superintendent" : newRole === "foreman" ? "Field Foreman (Daily Checks & Talks)" : "Company Boss / Lead",
+        assignedJobsite: siteNames.join(", "),
         temporaryPassword: tempPass,
         loginUrl: `${window.location.origin.replace(":5173", ":5174")}/login`,
         sentAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       })
 
-      if (error) {
-        toast.warning(`User created with notice: ${error.message}`)
-      } else {
-        toast.success(`User "${newFullName}" successfully created!`, {
-          description: `Login credentials emailed to ${newEmail}.`,
-        })
-      }
-
+      toast.success("Account created. Verify delivery before sharing access.")
+      setNewAssignment({company: "", ids: []})
       // Reset form
       setNewFullName("")
       setNewEmail("")
@@ -680,7 +724,8 @@ export function UserAccountsView() {
             <SelectContent className="text-xs">
               <SelectItem value="all">All Roles</SelectItem>
               <SelectItem value="foreman">Field Foreman</SelectItem>
-              <SelectItem value="boss">Company Boss</SelectItem>
+              <SelectItem value="superintendent">Superintendent</SelectItem>
+                        <SelectItem value="boss">Company Boss</SelectItem>
             </SelectContent>
           </Select>
 
@@ -1541,11 +1586,13 @@ export function UserAccountsView() {
                       </SelectTrigger>
                       <SelectContent className="text-xs">
                         <SelectItem value="foreman">Field Foreman (Daily Checks & Talks)</SelectItem>
+                        <SelectItem value="superintendent">Superintendent</SelectItem>
                         <SelectItem value="boss">Company Boss / Lead</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
 
+                  {editRole === "superintendent" ? assignmentFields(editAssignment, setEditAssignment) : (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label className="font-semibold text-foreground text-xs">
@@ -1617,6 +1664,7 @@ export function UserAccountsView() {
                       </Select>
                     )}
                   </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -1825,11 +1873,13 @@ export function UserAccountsView() {
                       </SelectTrigger>
                       <SelectContent className="text-xs">
                         <SelectItem value="foreman">Field Foreman (Daily Checks & Talks)</SelectItem>
+                        <SelectItem value="superintendent">Superintendent</SelectItem>
                         <SelectItem value="boss">Company Boss / Lead</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
 
+                  {newRole === "superintendent" ? assignmentFields(newAssignment, setNewAssignment) : (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label className="font-semibold text-foreground text-xs">
@@ -1898,6 +1948,7 @@ export function UserAccountsView() {
                       </Select>
                     )}
                   </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">

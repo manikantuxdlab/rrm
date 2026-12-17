@@ -121,11 +121,10 @@ export const userService = {
       }
     }
 
-    const newId = crypto.randomUUID ? crypto.randomUUID() : `usr-${Date.now()}`
 
     try {
       // 1. Generate clean temporary password
-      const tempPassword = `RRM@${Math.floor(100000 + Math.random() * 900000)}!`
+      const tempPassword = `Rrm!${crypto.randomUUID()}7`
 
       // CRITICAL: Use isolated client without localStorage session persistence
       // so creating a user DOES NOT overwrite or log out the admin's session!
@@ -145,10 +144,13 @@ export const userService = {
       })
 
       if (authErr) {
-        console.warn("[userService] Auth signup notice:", authErr.message)
+        return {data: null, error: new Error(authErr.message)}
       }
 
-      const userId = authData?.user?.id || newId
+      if (!authData.user || authData.user.identities?.length === 0) {
+        return {data: null, error: new Error("No new login created. Check for an existing account.")}
+      }
+      const userId = authData.user.id
 
       const payload: Partial<DBUserProfile> = {
         id: userId,
@@ -173,7 +175,7 @@ export const userService = {
         .select()
         .single()
 
-      if (error && !authData?.user) {
+      if (error) {
         console.error("[userService] Error inserting profile:", error.message)
         return { data: null, error: new Error(error.message) }
       }

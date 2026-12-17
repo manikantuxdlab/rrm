@@ -1,4 +1,4 @@
-export type UserRole = "foreman" | "boss" | "super_admin"
+export type UserRole = "foreman" | "boss" | "superintendent" | "super_admin"
 
 export type UserStatus = "active" | "inactive" | "invited"
 export type LanguagePreference = "en" | "es"

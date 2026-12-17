@@ -38,16 +38,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .eq("id", authUser.id)
         .maybeSingle()
 
-      if (!error && data) {
+      if (!error && data && data.status !== "inactive" && data.status !== "deactivated") {
         setProfile(data as UserProfile)
       } else {
-        // Fallback to metadata only if profiles row doesn't exist yet
-        setProfile({
-          id: authUser.id,
-          email: authUser.email || "",
-          full_name: (authUser.user_metadata?.full_name as string) || "Super Admin",
-          role: (authUser.user_metadata?.role as string) || "super_admin",
-        })
+        setProfile(null)
       }
     } catch {
       setProfile(null)
@@ -60,7 +54,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(session)
       setUser(session?.user ?? null)
       if (session?.user) {
-        fetchProfile(session.user)
+        void fetchProfile(session.user).finally(() => setLoading(false))
+        return
       }
       setLoading(false)
     })
@@ -72,7 +67,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(session)
       setUser(session?.user ?? null)
       if (session?.user) {
-        fetchProfile(session.user)
+        void fetchProfile(session.user).finally(() => setLoading(false))
+        return
       } else {
         setProfile(null)
       }
@@ -101,12 +97,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Strictly verify Super Admin / Admin role from public.profiles
       const { data: profileRow } = await supabase
         .from("profiles")
-        .select("role")
+        .select("role,status")
         .eq("id", data.user.id)
         .maybeSingle()
 
-      const userRole = profileRow?.role || (data.user.user_metadata?.role as string) || ""
-      const isSuperAdmin = userRole === "super_admin" || userRole === "admin"
+      const userRole = profileRow?.role || ""
+      const isSuperAdmin = profileRow?.status === "active" && (userRole === "super_admin" || userRole === "admin")
 
       if (!isSuperAdmin) {
         // Block and signOut non-admin accounts immediately
