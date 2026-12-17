@@ -43,9 +43,24 @@ export function RoutingSettingsModal({
   })
 
   React.useEffect(() => {
-    if (company && MOCK_COMPANY_ROUTING_CONFIGS[company.id]) {
+    if (!company) return
+    try {
+      const saved = localStorage.getItem("rrm_routing_configs")
+      const parsed = saved ? JSON.parse(saved) : null
+      if (parsed && parsed[company.id]) {
+        setConfigs({
+          ...parsed[company.id],
+          claimAlertEmail: parsed[company.id].claimAlertEmail || company.routingEmail,
+          claimAlertPhone: parsed[company.id].claimAlertPhone || company.contactPhone,
+        })
+        return
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+    if (MOCK_COMPANY_ROUTING_CONFIGS[company.id]) {
       setConfigs(MOCK_COMPANY_ROUTING_CONFIGS[company.id])
-    } else if (company) {
+    } else {
       setConfigs({
         companyId: company.id,
         claimAlertEmail: company.routingEmail,

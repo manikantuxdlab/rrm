@@ -20,10 +20,12 @@ import {
   Save,
   BellRing,
   RefreshCw,
+  Loader2,
 } from "lucide-react"
 import type { CompanyRoutingConfig, ClientCompany } from "@/types"
 import { MOCK_COMPANIES, MOCK_COMPANY_ROUTING_CONFIGS } from "@/data/safetyMockData"
 import { fetchCompanies, updateCompany } from "@/services/companiesService"
+import { sendSmsAlert, sendTestRoutingEmail } from "@/services/notificationService"
 import { toast } from "sonner"
 
 export function RoutingSettingsView() {
@@ -39,13 +41,32 @@ export function RoutingSettingsView() {
   })
   const [isLoading, setIsLoading] = React.useState(false)
   const [saveSuccess, setSaveSuccess] = React.useState(false)
-  const [testSent, setTestSent] = React.useState<string | null>(null)
+  const [testSending, setTestSending] = React.useState<"email" | "sms" | null>(null)
+  const [testSent, setTestSent] = React.useState<"email" | "sms" | null>(null)
 
   const loadCompanies = React.useCallback(async () => {
     try {
       const data = await fetchCompanies()
       if (data && data.length > 0) {
         setCompanies(data)
+        setConfigs((prev) => {
+          const next = { ...prev }
+          for (const c of data) {
+            if (!next[c.id]) {
+              next[c.id] = {
+                companyId: c.id,
+                claimAlertEmail: c.routingEmail || "",
+                claimAlertPhone: c.contactPhone || "",
+                checklistSubmissionsEmail: c.routingEmail || "",
+                toolboxRosterEmail: c.routingEmail || "",
+                nearMissHazardEmail: c.routingEmail || "",
+                coiNotificationEmail: c.routingEmail || "",
+                autoCcBroker: true,
+              }
+            }
+          }
+          return next
+        })
         if (!selectedCompanyId || !data.some((c) => c.id === selectedCompanyId)) {
           setSelectedCompanyId(data[0].id)
         }
@@ -92,27 +113,78 @@ export function RoutingSettingsView() {
   const handleSave = async () => {
     setIsLoading(true)
     try {
-      // Persist primary routing email & phone to Supabase companies table
+      const nextRoutingEmail = currentConfig.checklistSubmissionsEmail || currentConfig.claimAlertEmail
+      const nextContactPhone = currentConfig.claimAlertPhone
+
       if (activeCompany?.id) {
-        await updateCompany(activeCompany.id, {
-          routingEmail: currentConfig.checklistSubmissionsEmail || currentConfig.claimAlertEmail,
-          contactPhone: currentConfig.claimAlertPhone,
-        }).catch((err) => console.warn("Supabase update notice:", err))
+        const updatedCompany = await updateCompany(activeCompany.id, {
+          routingEmail: nextRoutingEmail,
+          contactPhone: nextContactPhone,
+        })
+        setCompanies((prev) =>
+          prev.map((c) => (c.id === updatedCompany.id ? { ...c, ...updatedCompany } : c))
+        )
       }
 
       localStorage.setItem("rrm_routing_configs", JSON.stringify(configs))
       setSaveSuccess(true)
       toast.success(`Routing matrix saved & synced for ${activeCompany?.name || "Company"}!`)
       setTimeout(() => setSaveSuccess(false), 3000)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save routing configuration to Supabase.")
     } finally {
       setIsLoading(false)
     }
   }
 
-  const handleSendTest = (channel: string) => {
-    setTestSent(channel)
-    toast.success(`Simulated ${channel.toUpperCase()} dispatch to ${currentConfig.claimAlertEmail || "safety inbox"}`)
-    setTimeout(() => setTestSent(null), 3000)
+  const handleSendTestSms = async () => {
+    const targetPhone = currentConfig.claimAlertPhone.trim()
+    if (!targetPhone) {
+      toast.error("Please enter an Emergency SMS Mobile Number first.")
+      return
+    }
+    setTestSending("sms")
+    try {
+      const res = await sendSmsAlert({
+        to: targetPhone,
+        message: `[RRM Safety Test] Emergency claim SMS routing is active for ${activeCompany?.name || "your company"}.`,
+      })
+      if (res.ok) {
+        setTestSent("sms")
+        toast.success(`Test SMS sent to ${res.to || targetPhone}`, {
+          description: res.sid ? `Twilio SID: ${res.sid}` : undefined,
+        })
+        setTimeout(() => setTestSent(null), 4000)
+      } else {
+        toast.error(res.error || "Failed to send test SMS.")
+      }
+    } finally {
+      setTestSending(null)
+    }
+  }
+
+  const handleSendTestEmail = async () => {
+    const targetEmail = (currentConfig.claimAlertEmail || currentConfig.checklistSubmissionsEmail).trim()
+    if (!targetEmail) {
+      toast.error("Please enter a recipient email address first.")
+      return
+    }
+    setTestSending("email")
+    try {
+      const res = await sendTestRoutingEmail({
+        to: targetEmail,
+        companyName: activeCompany?.name || "Company",
+      })
+      if (res.ok) {
+        setTestSent("email")
+        toast.success(`Test email dispatched to ${targetEmail}`)
+        setTimeout(() => setTestSent(null), 4000)
+      } else {
+        toast.error(res.error || "Failed to send test email.")
+      }
+    } finally {
+      setTestSending(null)
+    }
   }
 
   return (
@@ -210,12 +282,29 @@ export function RoutingSettingsView() {
                 <label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
                   <PhoneCall className="size-3.5 text-primary" /> Emergency SMS Mobile Number
                 </label>
-                <Input
-                  value={currentConfig.claimAlertPhone}
-                  onChange={(e) => handleUpdateField("claimAlertPhone", e.target.value)}
-                  placeholder="+1 (555) 019-2834"
-                  className="rounded-xl text-xs h-9"
-                />
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={currentConfig.claimAlertPhone}
+                    onChange={(e) => handleUpdateField("claimAlertPhone", e.target.value)}
+                    placeholder="+1 (555) 019-2834"
+                    className="rounded-xl text-xs h-9"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={testSending !== null}
+                    onClick={handleSendTestSms}
+                    className="text-xs h-9 px-3 gap-1.5 rounded-xl cursor-pointer shrink-0"
+                  >
+                    {testSending === "sms" ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Send className="size-3.5" />
+                    )}
+                    {testSent === "sms" ? "SMS Sent!" : "Test SMS"}
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -293,13 +382,19 @@ export function RoutingSettingsView() {
                   <span>Automatically CC Reliable Risk Management Safety Brokerage on all submissions</span>
                 </label>
                 <Button
+                  type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => handleSendTest("email")}
+                  disabled={testSending !== null}
+                  onClick={handleSendTestEmail}
                   className="text-xs h-8 gap-1.5 rounded-lg cursor-pointer shrink-0"
                 >
-                  <Send className="size-3" />
-                  {testSent ? "Test Notification Sent!" : "Send Test Ping"}
+                  {testSending === "email" ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <Send className="size-3" />
+                  )}
+                  {testSent === "email" ? "Test Email Sent!" : "Send Test Email"}
                 </Button>
               </div>
             </CardContent>

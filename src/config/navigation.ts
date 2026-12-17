@@ -109,6 +109,12 @@ export const SAFETY_MODULES: NavModuleItem[] = [
     description: "Track, review, and resolve field safety inquiries & requests",
   },
   {
+    key: "routing",
+    title: "Routing",
+    url: "/routing",
+    description: "Destination emails & SMS contacts for claims, COIs & safety reports",
+  },
+  {
     key: "settings",
     title: "Settings",
     url: "/settings",
@@ -116,12 +122,6 @@ export const SAFETY_MODULES: NavModuleItem[] = [
   },
   /*
   // Commented out per request:
-  {
-    key: "routing",
-    title: "Routing",
-    url: "/routing",
-    description: "Destination emails & SMS contacts for claims, COIs & safety reports",
-  },
   {
     key: "submissions",
     title: "Submissions",

@@ -1113,8 +1113,28 @@ const handleDeleteCompany = async (comp: ClientCompany) => {
       company={selectedCompanyForRouting}
       isOpen={!!selectedCompanyForRouting}
       onClose={() => setSelectedCompanyForRouting(null)}
-      onSave={() => {
-        toast.success(`Custom routing destinations updated for ${selectedCompanyForRouting?.name}!`)
+      onSave={async (config) => {
+        if (!selectedCompanyForRouting) return
+        try {
+          const updated = await updateCompany(selectedCompanyForRouting.id, {
+            routingEmail: config.checklistSubmissionsEmail || config.claimAlertEmail,
+            contactPhone: config.claimAlertPhone,
+          })
+          setCompanies((prev) =>
+            prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c))
+          )
+          try {
+            const raw = localStorage.getItem("rrm_routing_configs")
+            const existing = raw ? JSON.parse(raw) : {}
+            existing[selectedCompanyForRouting.id] = config
+            localStorage.setItem("rrm_routing_configs", JSON.stringify(existing))
+          } catch {
+            // Ignore localStorage failures
+          }
+          toast.success(`Custom routing destinations saved for ${selectedCompanyForRouting.name}!`)
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : "Failed to update routing destinations.")
+        }
       }}
     />
   </div>

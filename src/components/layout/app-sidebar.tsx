@@ -33,6 +33,7 @@ import {
   ShieldCheck,
   Gift,
   Video,
+  BellRing,
 } from "lucide-react"
 import {
   SAFETY_MODULES,
@@ -63,6 +64,7 @@ const moduleIconMap: Record<string, React.ReactNode> = {
   meetings: <Video className="size-5 shrink-0 text-primary" />,
   faqs: <HelpCircle className="size-5 shrink-0" />,
   tickets: <LifeBuoy className="size-5 shrink-0" />,
+  routing: <BellRing className="size-5 shrink-0 text-primary" />,
   settings: <Settings className="size-5 shrink-0" />,
 }
 
