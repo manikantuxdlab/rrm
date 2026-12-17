@@ -115,6 +115,12 @@ export const SAFETY_MODULES: NavModuleItem[] = [
     description: "Destination emails & SMS contacts for claims, COIs & safety reports",
   },
   {
+    key: "submissions",
+    title: "Submissions",
+    url: "/submissions",
+    description: "Field claims, signed toolbox rosters, safety checklists & sync queue",
+  },
+  {
     key: "settings",
     title: "Settings",
     url: "/settings",
@@ -122,12 +128,6 @@ export const SAFETY_MODULES: NavModuleItem[] = [
   },
   /*
   // Commented out per request:
-  {
-    key: "submissions",
-    title: "Submissions",
-    url: "/submissions",
-    description: "Field claims, signed toolbox rosters, safety checklists & sync queue",
-  },
   {
     key: "attendance",
     title: "Attendance",

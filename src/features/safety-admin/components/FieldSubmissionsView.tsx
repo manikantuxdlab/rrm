@@ -97,7 +97,7 @@ export function FieldSubmissionsView({
 
       return matchesTab && matchesCompany && matchesSync && matchesSearch
     })
-  }, [activeTab, searchQuery, selectedCompany, selectedSyncStatus])
+  }, [submissions, activeTab, searchQuery, selectedCompany, selectedSyncStatus])
 
   const getModuleIcon = (type: string) => {
     switch (type) {

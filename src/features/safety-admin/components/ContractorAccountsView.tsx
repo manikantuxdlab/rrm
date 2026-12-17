@@ -1119,6 +1119,10 @@ const handleDeleteCompany = async (comp: ClientCompany) => {
           const updated = await updateCompany(selectedCompanyForRouting.id, {
             routingEmail: config.checklistSubmissionsEmail || config.claimAlertEmail,
             contactPhone: config.claimAlertPhone,
+            routingConfig: {
+              ...config,
+              companyId: selectedCompanyForRouting.id,
+            },
           })
           setCompanies((prev) =>
             prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c))

@@ -10,9 +10,6 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  MOCK_CERTIFICATIONS,
-} from "@/data/safetyMockData"
 import { crewAdminService } from "@/services"
 import { fetchCompanies } from "@/services/companiesService"
 import { jobsitesService } from "@/services/jobsitesService"
@@ -167,7 +164,10 @@ export function WorkforceBadgesView() {
       if (certFilter === 'pending') {
         matchesCert = (w.certifications || []).some((c: any) => c.status === "pending_verification" || c.verificationStatus === "pending")
       } else if (certFilter === 'expiring') {
-        matchesCert = (w.certifications || []).some((c: any) => c.status === "expiring_soon" || c.status === "expired")
+        matchesCert = (w.certifications || []).some((c: any) => {
+          const st = c.expiresDate ? calculateCertStatus(c.expiresDate) : c.status
+          return st === "expiring_soon" || st === "expired"
+        })
       } else if (certFilter === 'rejected') {
         matchesCert = (w.certifications || []).some((c: any) => c.status === "rejected" || c.verificationStatus === "rejected")
       } else if (certFilter === 'valid') {
@@ -363,9 +363,15 @@ export function WorkforceBadgesView() {
     setDeletingWorker(worker)
   }
 
-  const expiringCount = MOCK_CERTIFICATIONS.filter(
-    (c) => c.status === "expiring_soon" || c.status === "expired"
-  ).length
+  const expiringCount = React.useMemo(() => {
+    return workers.reduce((acc, w) => {
+      const due = (w.certifications || []).filter((c: any) => {
+        const st = c.expiresDate ? calculateCertStatus(c.expiresDate) : c.status
+        return st === "expiring_soon" || st === "expired"
+      })
+      return acc + due.length
+    }, 0)
+  }, [workers])
 
   const pendingVerificationCount = React.useMemo(() => {
     return workers.reduce((acc, w) => {
@@ -451,7 +457,7 @@ export function WorkforceBadgesView() {
             </CardTitle>
           </CardHeader>
           <CardFooter className="text-xs text-muted-foreground">
-            Scaffold Competent Person & Fall Protection
+            Expiring within 30 days or already expired
           </CardFooter>
         </Card>
 

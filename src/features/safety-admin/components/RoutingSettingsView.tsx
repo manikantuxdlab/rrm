@@ -52,7 +52,18 @@ export function RoutingSettingsView() {
         setConfigs((prev) => {
           const next = { ...prev }
           for (const c of data) {
-            if (!next[c.id]) {
+            if (c.routingConfig) {
+              next[c.id] = {
+                companyId: c.id,
+                claimAlertEmail: c.routingConfig.claimAlertEmail ?? c.routingEmail ?? "",
+                claimAlertPhone: c.routingConfig.claimAlertPhone ?? c.contactPhone ?? "",
+                checklistSubmissionsEmail: c.routingConfig.checklistSubmissionsEmail ?? c.routingEmail ?? "",
+                toolboxRosterEmail: c.routingConfig.toolboxRosterEmail ?? c.routingEmail ?? "",
+                nearMissHazardEmail: c.routingConfig.nearMissHazardEmail ?? c.routingEmail ?? "",
+                coiNotificationEmail: c.routingConfig.coiNotificationEmail ?? c.routingEmail ?? "",
+                autoCcBroker: c.routingConfig.autoCcBroker ?? true,
+              }
+            } else if (!next[c.id]) {
               next[c.id] = {
                 companyId: c.id,
                 claimAlertEmail: c.routingEmail || "",
@@ -120,6 +131,10 @@ export function RoutingSettingsView() {
         const updatedCompany = await updateCompany(activeCompany.id, {
           routingEmail: nextRoutingEmail,
           contactPhone: nextContactPhone,
+          routingConfig: {
+            ...currentConfig,
+            companyId: activeCompany.id,
+          },
         })
         setCompanies((prev) =>
           prev.map((c) => (c.id === updatedCompany.id ? { ...c, ...updatedCompany } : c))

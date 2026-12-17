@@ -44,6 +44,19 @@ export function RoutingSettingsModal({
 
   React.useEffect(() => {
     if (!company) return
+    if (company.routingConfig) {
+      setConfigs({
+        companyId: company.id,
+        claimAlertEmail: company.routingConfig.claimAlertEmail ?? company.routingEmail,
+        claimAlertPhone: company.routingConfig.claimAlertPhone ?? company.contactPhone,
+        checklistSubmissionsEmail: company.routingConfig.checklistSubmissionsEmail ?? company.routingEmail,
+        toolboxRosterEmail: company.routingConfig.toolboxRosterEmail ?? company.routingEmail,
+        nearMissHazardEmail: company.routingConfig.nearMissHazardEmail ?? company.routingEmail,
+        coiNotificationEmail: company.routingConfig.coiNotificationEmail ?? company.routingEmail,
+        autoCcBroker: company.routingConfig.autoCcBroker ?? true,
+      })
+      return
+    }
     try {
       const saved = localStorage.getItem("rrm_routing_configs")
       const parsed = saved ? JSON.parse(saved) : null

@@ -249,6 +249,7 @@ export interface ClientCompany {
   contactPhone: string
   policyNumber: string
   policyExpires: string
+  routingConfig?: CompanyRoutingConfig
 }
 
 export interface SubcontractorInfo {
