@@ -155,3 +155,159 @@ export function VoiceAudioPlayer({
     </div>
   )
 }
+
+const DEFAULT_AUDIO_KEYS = [
+  "audioUri",
+  "audioUrl",
+  "audio_uri",
+  "audio_url",
+  "voiceUri",
+  "voiceUrl",
+  "voice_uri",
+  "voice_url",
+  "voiceNoteUri",
+  "voiceNoteUrl",
+  "recordingUri",
+  "recordingUrl",
+]
+
+/**
+ * Picks the first non-empty audio/voice URI string from an object using preferred keys first,
+ * then falling back to standard audio/voice field names.
+ */
+export function pickAudioUri(
+  obj: Record<string, any> | null | undefined,
+  preferredKeys: string[] = []
+): string | null {
+  if (!obj || typeof obj !== "object") return null
+  for (const key of [...preferredKeys, ...DEFAULT_AUDIO_KEYS]) {
+    const val = obj[key]
+    if (typeof val === "string" && val.trim()) {
+      return val.trim()
+    }
+  }
+  return null
+}
+
+export interface ExtractedVoiceRecording {
+  audioUri: string
+  duration: number
+  label: string
+}
+
+/**
+ * Extracts all unique top-level voice recordings from a submission's `data` payload.
+ */
+export function extractAllVoiceRecordings(
+  data: Record<string, any> | null | undefined
+): ExtractedVoiceRecording[] {
+  if (!data || typeof data !== "object") return []
+
+  const seen = new Set<string>()
+  const results: ExtractedVoiceRecording[] = []
+
+  const addIfPresent = (uri: unknown, duration: unknown, label: string) => {
+    if (typeof uri !== "string") return
+    const trimmed = uri.trim()
+    if (!trimmed || seen.has(trimmed)) return
+    seen.add(trimmed)
+    results.push({
+      audioUri: trimmed,
+      duration: Number(duration) || 0,
+      label,
+    })
+  }
+
+  const narrativeKeys = [
+    "descriptionAudioUri",
+    "descriptionAudioUrl",
+    "hazardAudioUri",
+    "hazardAudioUrl",
+    "beforeAudioUri",
+    "beforeAudioUrl",
+    "narrativeAudioUri",
+    "narrativeAudioUrl",
+  ]
+  for (const key of narrativeKeys) {
+    addIfPresent(
+      data[key],
+      data.descriptionAudioDuration || data.audioDuration || data.voiceDuration,
+      "Observation / Narrative Voice Note"
+    )
+  }
+
+  const actionKeys = [
+    "correctiveActionAudioUri",
+    "correctiveActionAudioUrl",
+    "actionAudioUri",
+    "actionAudioUrl",
+    "afterAudioUri",
+    "afterAudioUrl",
+    "remediationAudioUri",
+    "remediationAudioUrl",
+  ]
+  for (const key of actionKeys) {
+    addIfPresent(
+      data[key],
+      data.correctiveActionAudioDuration || data.actionAudioDuration,
+      "Corrective Action Voice Note"
+    )
+  }
+
+  for (const key of DEFAULT_AUDIO_KEYS) {
+    addIfPresent(
+      data[key],
+      data.audioDuration || data.voiceDuration || data.duration,
+      "Foreman Field Voice Recording"
+    )
+  }
+
+  const listKeys = ["audioRecordings", "voiceNotes", "recordings"]
+  for (const listKey of listKeys) {
+    const arr = data[listKey]
+    if (Array.isArray(arr)) {
+      arr.forEach((entry: any, idx: number) => {
+        if (typeof entry === "string") {
+          addIfPresent(entry, 0, `Field Voice Recording #${idx + 1}`)
+        } else if (entry && typeof entry === "object") {
+          addIfPresent(
+            pickAudioUri(entry),
+            entry.duration || entry.audioDuration,
+            entry.label || `Field Voice Recording #${idx + 1}`
+          )
+        }
+      })
+    }
+  }
+
+  return results
+}
+
+export function VoiceRecordingsSection({
+  data,
+  title = "Attached Field Voice Recordings",
+}: {
+  data: Record<string, any> | null | undefined
+  title?: string
+}) {
+  const recordings = React.useMemo(() => extractAllVoiceRecordings(data), [data])
+  if (recordings.length === 0) return null
+
+  return (
+    <div className="space-y-2">
+      <span className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground block">
+        {title}
+      </span>
+      <div className="space-y-2">
+        {recordings.map((rec, idx) => (
+          <VoiceAudioPlayer
+            key={`${rec.audioUri}-${idx}`}
+            audioUri={rec.audioUri}
+            duration={rec.duration}
+            label={rec.label}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}

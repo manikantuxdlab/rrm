@@ -1,4 +1,5 @@
 import * as React from "react"
+import { VoiceRecordingsSection } from "./VoiceAudioPlayer"
 import {
   Card,
   CardContent,
@@ -356,8 +357,11 @@ export function IncidentsClaimsView({
                   const photosCount = sub.data?.photosCount || sub.data?.photosList?.length || 0
 
                   return (
-                    <div className="space-y-1 pr-4">
-                      <div className="font-semibold text-foreground group-hover:text-primary transition-colors leading-snug break-words">
+                    <div className="space-y-1 pr-4 min-w-0 whitespace-normal">
+                      <div
+                        className="font-semibold text-foreground group-hover:text-primary transition-colors leading-snug line-clamp-2 break-words"
+                        title={sub.title}
+                      >
                         <span>{sub.title}</span>
                       </div>
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -398,9 +402,9 @@ export function IncidentsClaimsView({
               {
                 key: "company",
                 header: "Contractor & Jobsite",
-                className: "min-w-[170px] max-w-[220px]",
+                className: "min-w-[170px] max-w-[220px] overflow-hidden",
                 cell: (sub) => (
-                  <div className="pr-4 pl-1">
+                  <div className="pr-4 pl-1 min-w-0">
                     <div className="font-semibold text-foreground truncate" title={sub.companyName}>
                       {sub.companyName}
                     </div>
@@ -805,7 +809,7 @@ export function IncidentsClaimsView({
               </div>
 
               {/* Factual Narrative */}
-              <div className="rounded-xl border border-border bg-card p-3.5 space-y-1.5">
+              <div className="rounded-xl border border-border bg-card p-3.5 space-y-2.5">
                 <span className="text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground block">
                   Detailed Incident Narrative &amp; Facts
                 </span>
@@ -814,6 +818,10 @@ export function IncidentsClaimsView({
                     selectedIncident.data?.immediateAction ||
                     "No further details recorded."}
                 </p>
+                <VoiceRecordingsSection
+                  data={selectedIncident.data}
+                  title="Incident Voice Recording"
+                />
               </div>
 
               {/* Legal Affirmations */}

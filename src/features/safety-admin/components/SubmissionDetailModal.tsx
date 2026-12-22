@@ -4,7 +4,7 @@ import type { SubmissionRecord, ChecklistItem } from "@/types"
 import { submissionsService } from "@/services/submissionsService"
 import { generateSafetyAuditPdf } from "@/services/pdfReportService"
 import { sendBrandedAuditEmail } from "@/services/brandedEmailService"
-import { VoiceAudioPlayer } from "./VoiceAudioPlayer"
+import { VoiceAudioPlayer, VoiceRecordingsSection, pickAudioUri } from "./VoiceAudioPlayer"
 import { DeleteSubmissionDialog } from "./DeleteSubmissionDialog"
 import { Button } from "@/components/ui/button"
 import {
@@ -487,11 +487,10 @@ export function SubmissionDetailModal({
 
                 {/* Compliance Score Pill */}
                 <span
-                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold border ${
-                    failedCount === 0
-                      ? "bg-teal-500/10 text-teal-700 dark:text-teal-400 border-teal-500/20"
-                      : "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
-                  }`}
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold border ${failedCount === 0
+                    ? "bg-teal-500/10 text-teal-700 dark:text-teal-400 border-teal-500/20"
+                    : "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
+                    }`}
                 >
                   {complianceScore}% Compliant
                 </span>
@@ -593,40 +592,36 @@ export function SubmissionDetailModal({
               </div>
               <div className="px-2">
                 <div
-                  className={`text-base font-bold leading-none mb-1 ${
-                    failedCount > 0
-                      ? "text-rose-600 dark:text-rose-400"
-                      : "text-muted-foreground"
-                  }`}
+                  className={`text-base font-bold leading-none mb-1 ${failedCount > 0
+                    ? "text-rose-600 dark:text-rose-400"
+                    : "text-muted-foreground"
+                    }`}
                 >
                   {failedCount}
                 </div>
                 <div
-                  className={`text-[10px] font-bold uppercase tracking-wider ${
-                    failedCount > 0
-                      ? "text-rose-700 dark:text-rose-400"
-                      : "text-muted-foreground"
-                  }`}
+                  className={`text-[10px] font-bold uppercase tracking-wider ${failedCount > 0
+                    ? "text-rose-700 dark:text-rose-400"
+                    : "text-muted-foreground"
+                    }`}
                 >
                   Flagged
                 </div>
               </div>
               <div className="px-2">
                 <div
-                  className={`text-base font-bold leading-none mb-1 ${
-                    failedCount === 0
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-orange-600 dark:text-orange-400"
-                  }`}
+                  className={`text-base font-bold leading-none mb-1 ${failedCount === 0
+                    ? "text-emerald-600 dark:text-emerald-400"
+                    : "text-orange-600 dark:text-orange-400"
+                    }`}
                 >
                   {complianceScore}%
                 </div>
                 <div
-                  className={`text-[10px] font-bold uppercase tracking-wider ${
-                    failedCount === 0
-                      ? "text-emerald-700 dark:text-emerald-400"
-                      : "text-orange-600 dark:text-orange-400"
-                  }`}
+                  className={`text-[10px] font-bold uppercase tracking-wider ${failedCount === 0
+                    ? "text-emerald-700 dark:text-emerald-400"
+                    : "text-orange-600 dark:text-orange-400"
+                    }`}
                 >
                   Score
                 </div>
@@ -639,11 +634,10 @@ export function SubmissionDetailModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab("markings")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    activeTab === "markings"
-                      ? "bg-card text-foreground font-bold shadow-xs border border-border/60"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === "markings"
+                    ? "bg-card text-foreground font-bold shadow-xs border border-border/60"
+                    : "text-muted-foreground hover:text-foreground"
+                    }`}
                 >
                   <ClipboardList className="size-3.5 text-orange-600 dark:text-orange-500" />
                   Checklist Markings ({checklistItems.length})
@@ -653,11 +647,10 @@ export function SubmissionDetailModal({
               <button
                 type="button"
                 onClick={() => setActiveTab("photos")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  activeTab === "photos"
-                    ? "bg-card text-foreground font-bold shadow-xs border border-border/60"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === "photos"
+                  ? "bg-card text-foreground font-bold shadow-xs border border-border/60"
+                  : "text-muted-foreground hover:text-foreground"
+                  }`}
               >
                 <Camera className="size-3.5 text-sky-600 dark:text-sky-500" />
                 Evidence Photos ({visiblePhotos.length})
@@ -666,11 +659,10 @@ export function SubmissionDetailModal({
               <button
                 type="button"
                 onClick={() => setActiveTab("overview")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  activeTab === "overview"
-                    ? "bg-card text-foreground font-bold shadow-xs border border-border/60"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${activeTab === "overview"
+                  ? "bg-card text-foreground font-bold shadow-xs border border-border/60"
+                  : "text-muted-foreground hover:text-foreground"
+                  }`}
               >
                 <FileText className="size-3.5 text-emerald-600 dark:text-emerald-500" />
                 Overview & Sign-Off
@@ -703,11 +695,10 @@ export function SubmissionDetailModal({
                     type="button"
                     disabled={isUpdatingApproval}
                     onClick={() => handleUpdateApproval("approved")}
-                    className={`h-7 px-2.5 text-xs font-bold rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                      approvalStatus === "approved"
-                        ? "bg-emerald-600 text-white shadow-2xs ring-2 ring-emerald-500/30"
-                        : "bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 border border-emerald-500/25"
-                    }`}
+                    className={`h-7 px-2.5 text-xs font-bold rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${approvalStatus === "approved"
+                      ? "bg-emerald-600 text-white shadow-2xs ring-2 ring-emerald-500/30"
+                      : "bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 border border-emerald-500/25"
+                      }`}
                   >
                     <Check className="size-3 stroke-[2.5]" />
                     {approvalStatus === "approved" ? "Certified Approved" : "Approve & Certify"}
@@ -717,11 +708,10 @@ export function SubmissionDetailModal({
                     type="button"
                     disabled={isUpdatingApproval}
                     onClick={() => setShowRevisionForm((prev) => !prev)}
-                    className={`h-7 px-2.5 text-xs font-bold rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                      approvalStatus === "revision_requested" || showRevisionForm
-                        ? "bg-amber-600 text-white shadow-2xs ring-2 ring-amber-500/30"
-                        : "bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 border border-amber-500/25"
-                    }`}
+                    className={`h-7 px-2.5 text-xs font-bold rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${approvalStatus === "revision_requested" || showRevisionForm
+                      ? "bg-amber-600 text-white shadow-2xs ring-2 ring-amber-500/30"
+                      : "bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 border border-amber-500/25"
+                      }`}
                   >
                     <AlertTriangle className="size-3" />
                     {approvalStatus === "revision_requested" ? "Revision Required" : "Request Revision"}
@@ -731,11 +721,10 @@ export function SubmissionDetailModal({
                     type="button"
                     disabled={isUpdatingApproval}
                     onClick={() => handleUpdateApproval("rejected")}
-                    className={`h-7 px-2.5 text-xs font-bold rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                      approvalStatus === "rejected"
-                        ? "bg-rose-600 text-white shadow-2xs ring-2 ring-rose-500/30"
-                        : "bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 border border-rose-500/25"
-                    }`}
+                    className={`h-7 px-2.5 text-xs font-bold rounded-lg transition-all cursor-pointer inline-flex items-center gap-1.5 ${approvalStatus === "rejected"
+                      ? "bg-rose-600 text-white shadow-2xs ring-2 ring-rose-500/30"
+                      : "bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 border border-rose-500/25"
+                      }`}
                   >
                     <XCircle className="size-3" />
                     Reject
@@ -843,11 +832,10 @@ export function SubmissionDetailModal({
                     <button
                       type="button"
                       onClick={() => setMarkingStatusFilter("all")}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                        markingStatusFilter === "all"
-                          ? "bg-orange-500/15 text-orange-700 dark:text-orange-400 border border-orange-500/30"
-                          : "text-muted-foreground hover:bg-muted"
-                      }`}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${markingStatusFilter === "all"
+                        ? "bg-orange-500/15 text-orange-700 dark:text-orange-400 border border-orange-500/30"
+                        : "text-muted-foreground hover:bg-muted"
+                        }`}
                     >
                       <span>All</span>
                       <span className="font-mono text-[11px] opacity-80">({checklistItems.length})</span>
@@ -856,11 +844,10 @@ export function SubmissionDetailModal({
                     <button
                       type="button"
                       onClick={() => setMarkingStatusFilter("pass")}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                        markingStatusFilter === "pass"
-                          ? "bg-emerald-600 text-white shadow-2xs font-bold"
-                          : "text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20"
-                      }`}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${markingStatusFilter === "pass"
+                        ? "bg-emerald-600 text-white shadow-2xs font-bold"
+                        : "text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20"
+                        }`}
                     >
                       <CheckCircle2 className="size-3" />
                       <span>Passed</span>
@@ -871,11 +858,10 @@ export function SubmissionDetailModal({
                       <button
                         type="button"
                         onClick={() => setMarkingStatusFilter("fail")}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                          markingStatusFilter === "fail"
-                            ? "bg-rose-600 text-white shadow-2xs font-bold"
-                            : "text-rose-700 dark:text-rose-400 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30"
-                        }`}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${markingStatusFilter === "fail"
+                          ? "bg-rose-600 text-white shadow-2xs font-bold"
+                          : "text-rose-700 dark:text-rose-400 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30"
+                          }`}
                       >
                         <AlertTriangle className="size-3" />
                         <span>Deficiencies</span>
@@ -887,11 +873,10 @@ export function SubmissionDetailModal({
                       <button
                         type="button"
                         onClick={() => setMarkingStatusFilter("na")}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                          markingStatusFilter === "na"
-                            ? "bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold"
-                            : "text-muted-foreground hover:bg-muted"
-                        }`}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${markingStatusFilter === "na"
+                          ? "bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-bold"
+                          : "text-muted-foreground hover:bg-muted"
+                          }`}
                       >
                         <span>N/A</span>
                         <span className="font-mono text-[11px]">({naCount})</span>
@@ -925,13 +910,12 @@ export function SubmissionDetailModal({
                     return (
                       <div
                         key={item.id || idx}
-                        className={`p-4 rounded-2xl border text-xs space-y-2.5 transition-all shadow-2xs ${
-                          isFail
-                            ? "border-rose-500/35 bg-rose-500/[0.04] ring-1 ring-rose-500/15"
-                            : isPass
+                        className={`p-4 rounded-2xl border text-xs space-y-2.5 transition-all shadow-2xs ${isFail
+                          ? "border-rose-500/35 bg-rose-500/[0.04] ring-1 ring-rose-500/15"
+                          : isPass
                             ? "border-border/80 bg-card hover:border-border"
                             : "border-border/60 bg-muted/20"
-                        }`}
+                          }`}
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="space-y-1.5 min-w-0 flex-1">
@@ -987,15 +971,19 @@ export function SubmissionDetailModal({
                         )}
 
                         {/* Attached Foreman Exact Voice Audio Player */}
-                        {item.audioUri && (
-                          <div className="pt-0.5 max-w-md">
-                            <VoiceAudioPlayer
-                              audioUri={item.audioUri}
-                              duration={item.audioDuration}
-                              label="Foreman Exact Voice Recording"
-                            />
-                          </div>
-                        )}
+                        {(() => {
+                          const itemAudio = pickAudioUri(item)
+                          if (!itemAudio) return null
+                          return (
+                            <div className="pt-0.5 max-w-md">
+                              <VoiceAudioPlayer
+                                audioUri={itemAudio}
+                                duration={Number(item.audioDuration) || 0}
+                                label="Foreman Exact Voice Recording"
+                              />
+                            </div>
+                          )
+                        })()}
 
                         {/* Attached Evidence Photo Proof */}
                         {item.photoUri && (
@@ -1146,6 +1134,9 @@ export function SubmissionDetailModal({
                   </div>
                 </div>
 
+                {/* Top-Level Attached Voice Recordings (all modules) */}
+                <VoiceRecordingsSection data={submission.data} />
+
                 {/* Clean Key-Value Payload (Clean summary without [object Object]) */}
                 <div className="space-y-2.5">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -1212,10 +1203,10 @@ export function SubmissionDetailModal({
                           {Array.isArray(val)
                             ? val.filter((v) => typeof v !== "object").join(", ")
                             : typeof val === "boolean"
-                            ? val
-                              ? "Yes"
-                              : "No"
-                            : String(val)}
+                              ? val
+                                ? "Yes"
+                                : "No"
+                              : String(val)}
                         </span>
                       </div>
                     ))}

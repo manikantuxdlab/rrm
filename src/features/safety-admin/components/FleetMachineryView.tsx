@@ -23,6 +23,7 @@ import { equipmentService } from "@/services/equipmentService"
 import { submissionsService } from "@/services/submissionsService"
 import { downloadEquipmentInspectionPdf } from "@/lib/equipmentInspectionPdfGenerator"
 import type { EquipmentFleetItem, SubmissionRecord } from "@/types"
+import { VoiceAudioPlayer, VoiceRecordingsSection, pickAudioUri } from "./VoiceAudioPlayer"
 import { toast } from "sonner"
 import {
   Truck,
@@ -945,6 +946,19 @@ export function FleetMachineryView({
                               <strong>Defect Note:</strong> {item.notes}
                             </p>
                           )}
+                          {(() => {
+                            const itemAudio = pickAudioUri(item)
+                            if (!itemAudio) return null
+                            return (
+                              <div className="pt-0.5">
+                                <VoiceAudioPlayer
+                                  audioUri={itemAudio}
+                                  duration={Number(item.audioDuration) || 0}
+                                  label="Operator Voice Recording"
+                                />
+                              </div>
+                            )
+                          })()}
                           {item.photoUri && (
                             <div className="pt-1">
                               <img
@@ -962,6 +976,11 @@ export function FleetMachineryView({
                 </div>
 
                 {/* Digital Operator Signature */}
+                <VoiceRecordingsSection
+                  data={inspectingInspection.data}
+                  title="Operator Voice Recordings"
+                />
+
                 <div className="p-4 rounded-2xl bg-card border border-border/80 space-y-2">
                   <span className="text-xs font-bold text-foreground">Certified Operator Signature Attestation</span>
                   {inspectingInspection.signatureUri ? (

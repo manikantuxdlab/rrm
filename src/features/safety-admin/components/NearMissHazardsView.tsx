@@ -24,6 +24,7 @@ import { submissionsService } from "@/services/submissionsService"
 import { jobsitesService } from "@/services/jobsitesService"
 import { supabase, isSupabaseConfigured } from "@/lib/supabase"
 import type { SubmissionRecord, JobSite } from "@/types"
+import { VoiceAudioPlayer, pickAudioUri } from "./VoiceAudioPlayer"
 import {
   AlertTriangle,
   User,
@@ -765,8 +766,31 @@ export function NearMissHazardsView() {
               <h4 className="text-xs font-bold text-foreground uppercase tracking-wider">
                 Hazard Observation Narrative:
               </h4>
-              <div className="p-3.5 rounded-2xl bg-muted/50 border border-border/80 text-xs text-foreground/90 leading-relaxed font-medium">
-                {selectedRecord.data?.description}
+              <div className="p-3.5 rounded-2xl bg-muted/50 border border-border/80 text-xs text-foreground/90 leading-relaxed font-medium space-y-2.5">
+                <p>{selectedRecord.data?.description}</p>
+                {(() => {
+                  const d = selectedRecord.data || {}
+                  const narrativeAudio = pickAudioUri(d, [
+                    "descriptionAudioUri",
+                    "descriptionAudioUrl",
+                    "hazardAudioUri",
+                    "hazardAudioUrl",
+                    "beforeAudioUri",
+                    "beforeAudioUrl",
+                    "narrativeAudioUri",
+                    "narrativeAudioUrl",
+                  ])
+                  const narrativeDuration =
+                    d.descriptionAudioDuration || d.audioDuration || d.voiceDuration || 0
+                  if (!narrativeAudio) return null
+                  return (
+                    <VoiceAudioPlayer
+                      audioUri={narrativeAudio}
+                      duration={Number(narrativeDuration) || 0}
+                      label="Hazard Observation Voice Note"
+                    />
+                  )
+                })()}
               </div>
             </div>
 
@@ -777,8 +801,31 @@ export function NearMissHazardsView() {
                   <CheckCircle2 className="size-3.5" />
                   Field Corrective Action Taken:
                 </h4>
-                <div className="p-3.5 rounded-2xl bg-emerald-500/5 border border-emerald-500/25 text-xs text-foreground leading-relaxed">
-                  {selectedRecord.data.correctiveAction}
+                <div className="p-3.5 rounded-2xl bg-emerald-500/5 border border-emerald-500/25 text-xs text-foreground leading-relaxed space-y-2.5">
+                  <p>{selectedRecord.data.correctiveAction}</p>
+                  {(() => {
+                    const d = selectedRecord.data || {}
+                    const actionAudio = pickAudioUri(d, [
+                      "correctiveActionAudioUri",
+                      "correctiveActionAudioUrl",
+                      "actionAudioUri",
+                      "actionAudioUrl",
+                      "afterAudioUri",
+                      "afterAudioUrl",
+                      "remediationAudioUri",
+                      "remediationAudioUrl",
+                    ])
+                    const actionDuration =
+                      d.correctiveActionAudioDuration || d.actionAudioDuration || 0
+                    if (!actionAudio) return null
+                    return (
+                      <VoiceAudioPlayer
+                        audioUri={actionAudio}
+                        duration={Number(actionDuration) || 0}
+                        label="Corrective Action Voice Note"
+                      />
+                    )
+                  })()}
                 </div>
               </div>
             )}
